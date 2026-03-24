@@ -1,16 +1,16 @@
-# OpenFang Configuration Reference
+# OpenFang 配置参考
 
-Complete reference for `config.toml`, covering every configurable field in the OpenFang Agent OS.
+`config.toml` 完整参考，涵盖 OpenFang 代理操作系统中所有可配置字段。
 
 ---
 
-## Table of Contents
+## 目录
 
-- [Overview](#overview)
-- [Minimal Configuration](#minimal-configuration)
-- [Full Example](#full-example)
-- [Section Reference](#section-reference)
-  - [Top-Level Fields](#top-level-fields)
+- [概述](#概述)
+- [最小配置](#最小配置)
+- [完整示例](#完整示例)
+- [配置项参考](#配置项参考)
+  - [顶级字段](#顶级字段)
   - [\[default\_model\]](#default_model)
   - [\[memory\]](#memory)
   - [\[network\]](#network)
@@ -20,39 +20,39 @@ Complete reference for `config.toml`, covering every configurable field in the O
   - [\[a2a\]](#a2a)
   - [\[\[fallback\_providers\]\]](#fallback_providers)
   - [\[\[users\]\]](#users)
-  - [Channel Overrides](#channel-overrides)
-- [Environment Variables](#environment-variables)
-- [Validation](#validation)
+  - [渠道覆盖配置](#渠道覆盖配置)
+- [环境变量](#环境变量)
+- [验证规则](#验证规则)
 
 ---
 
-## Overview
+## 概述
 
-OpenFang reads its configuration from a single TOML file:
+OpenFang 从单个 TOML 文件读取配置：
 
 ```
 ~/.openfang/config.toml
 ```
 
-On Windows, `~` resolves to `C:\Users\<username>`. If the home directory cannot be determined, the system temp directory is used as a fallback.
+在 Windows 系统上，`~` 解析为 `C:\Users\<用户名>`。如果无法确定用户主目录，则使用系统临时目录作为备选。
 
-**Key behaviors:**
+**关键行为说明：**
 
-- Every struct in the configuration uses `#[serde(default)]`, which means **all fields are optional**. Omitted fields receive their documented default values.
-- Channel sections (`[channels.telegram]`, `[channels.discord]`, etc.) are `Option<T>` -- when absent, the channel adapter is **disabled**. Including the section header (even empty) enables the adapter with defaults.
-- Secrets are **never stored in config.toml** directly. Instead, fields like `api_key_env` and `bot_token_env` hold the **name** of an environment variable that contains the actual secret. This prevents accidental exposure in version control.
-- Sensitive fields (`api_key`, `shared_secret`) are automatically redacted in debug output and logs.
+- 配置中的每个结构体都使用了 `#[serde(default)]` 属性，这意味着**所有字段都是可选的**。省略的字段将使用文档中说明的默认值。
+- 渠道配置部分（`[channels.telegram]`、`[channels.discord]` 等）是 `Option<T>` 类型——当省略该部分时，对应的渠道适配器将被**禁用**。包含该部分配置头（即使是空的）则会启用该适配器并使用默认值。
+- 敏感信息**从不直接存储在 config.toml 中**。像 `api_key_env` 和 `bot_token_env` 这样的字段存储的是包含实际密钥的**环境变量名称**。这可以防止在版本控制系统中意外泄露。
+- 敏感字段（如 `api_key`、`shared_secret`）会在调试输出和日志中自动被遮蔽。
 
 ---
 
-## Minimal Configuration
+## 最小配置
 
-The simplest working configuration only needs an LLM provider API key set as an environment variable. With no config file at all, OpenFang boots with Anthropic as the default provider:
+最简单的可用配置只需要将 LLM 提供商的 API 密钥设置为环境变量。即使完全没有配置文件，OpenFang 也会使用 Anthropic 作为默认提供商启动：
 
 ```toml
 # ~/.openfang/config.toml
-# Minimal: just override the model if you want something other than defaults.
-# Set ANTHROPIC_API_KEY in your environment.
+# 最小配置：如果想使用非默认模型，只需覆盖模型即可。
+# 在环境中设置 ANTHROPIC_API_KEY。
 
 [default_model]
 provider = "anthropic"
@@ -60,7 +60,7 @@ model = "claude-sonnet-4-20250514"
 api_key_env = "ANTHROPIC_API_KEY"
 ```
 
-Or to use a local Ollama instance with no API key:
+或者使用本地 Ollama 实例（无需 API 密钥）：
 
 ```toml
 [default_model]
@@ -72,59 +72,59 @@ api_key_env = ""
 
 ---
 
-## Full Example
+## 完整示例
 
 ```toml
 # ============================================================
-# OpenFang Agent OS -- Complete Configuration Reference
+# OpenFang 代理操作系统 -- 完整配置参考
 # ============================================================
 
-# --- Top-level fields ---
-home_dir = "~/.openfang"             # OpenFang home directory
-data_dir = "~/.openfang/data"        # SQLite databases and data files
+# --- 顶级字段 ---
+home_dir = "~/.openfang"             # OpenFang 主目录
+data_dir = "~/.openfang/data"        # SQLite 数据库和数据文件存放目录
 log_level = "info"                   # trace | debug | info | warn | error
-api_listen = "127.0.0.1:50051"      # HTTP/WS API bind address
-network_enabled = false              # Enable OFP peer-to-peer network
-api_key = ""                         # API Bearer token (empty = unauthenticated)
+api_listen = "127.0.0.1:50051"      # HTTP/WebSocket API 服务绑定地址
+network_enabled = false              # 是否启用 OFP 点对点网络
+api_key = ""                         # API 访问令牌（Bearer token）（空值表示无需认证）
 mode = "default"                     # stable | default | dev
-language = "en"                      # Locale for CLI/messages
+language = "en"                       # CLI 及系统消息的语言区域设置
 usage_footer = "full"                # off | tokens | cost | full
 
-# --- Default LLM Provider ---
+# --- 默认 LLM 提供商 ---
 [default_model]
 provider = "anthropic"
 model = "claude-sonnet-4-20250514"
 api_key_env = "ANTHROPIC_API_KEY"
-# base_url = "https://api.anthropic.com"  # Optional override
+# base_url = "https://api.anthropic.com"  # 可选覆盖
 
-# --- Fallback Providers ---
+# --- 备用提供商列表 ---
 [[fallback_providers]]
 provider = "ollama"
 model = "llama3.2:latest"
 api_key_env = ""
-# base_url = "http://localhost:11434"  # Uses catalog default if omitted
+# base_url = "http://localhost:11434"  # 如果省略，则使用目录中的默认地址
 
 [[fallback_providers]]
 provider = "groq"
 model = "llama-3.3-70b-versatile"
 api_key_env = "GROQ_API_KEY"
 
-# --- Memory ---
+# --- 记忆系统配置 ---
 [memory]
-# sqlite_path = "~/.openfang/data/openfang.db"  # Auto-resolved if omitted
+# sqlite_path = "~/.openfang/data/openfang.db"  # 如果省略，则自动解析
 embedding_model = "all-MiniLM-L6-v2"
 consolidation_threshold = 10000
 decay_rate = 0.1
 
-# --- Network (OFP Wire Protocol) ---
+# --- 网络配置（OFP 有线协议）---
 [network]
 listen_addresses = ["/ip4/0.0.0.0/tcp/0"]
 bootstrap_peers = []
 mdns_enabled = true
 max_peers = 50
-shared_secret = ""                   # Required when network_enabled = true
+shared_secret = ""                   # 当 network_enabled = true 时必须设置
 
-# --- Web Tools ---
+# --- 网络工具配置 ---
 [web]
 search_provider = "auto"             # auto | brave | tavily | perplexity | duckduckgo
 cache_ttl_minutes = 15
@@ -152,7 +152,7 @@ max_response_bytes = 10485760        # 10 MB
 timeout_secs = 30
 readability = true
 
-# --- MCP Servers ---
+# --- MCP 服务器配置 ---
 [[mcp_servers]]
 name = "filesystem"
 timeout_secs = 30
@@ -170,7 +170,7 @@ env = ["REMOTE_API_KEY"]
 type = "sse"
 url = "https://mcp.example.com/events"
 
-# --- A2A Protocol ---
+# --- A2A 协议配置 ---
 [a2a]
 enabled = false
 listen_path = "/a2a"
@@ -179,7 +179,7 @@ listen_path = "/a2a"
 name = "research-agent"
 url = "https://agent.example.com/.well-known/agent.json"
 
-# --- RBAC Users ---
+# --- RBAC 用户配置 ---
 [[users]]
 name = "Alice"
 role = "owner"                       # owner | admin | user | viewer
@@ -194,8 +194,8 @@ role = "user"
 [users.channel_bindings]
 slack = "U0123ABCDEF"
 
-# --- Channel Adapters ---
-# (See "Channels" section below for all 40 adapters)
+# --- 渠道适配器配置 ---
+# （下方"渠道配置"部分涵盖了全部 40 种适配器）
 
 [channels.telegram]
 bot_token_env = "TELEGRAM_BOT_TOKEN"
@@ -216,46 +216,46 @@ allowed_channels = []
 
 ---
 
-## Section Reference
+## 配置项参考
 
-### Top-Level Fields
+### 顶级字段
 
-These fields sit at the root of `config.toml` (not inside any `[section]`).
+这些字段位于 `config.toml` 的根层级（不在任何 `[section]` 内）。
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `home_dir` | path | `~/.openfang` | OpenFang home directory. Stores config, agents, skills. |
-| `data_dir` | path | `~/.openfang/data` | Directory for SQLite databases and persistent data. |
-| `log_level` | string | `"info"` | Log verbosity. One of: `trace`, `debug`, `info`, `warn`, `error`. |
-| `api_listen` | string | `"127.0.0.1:50051"` | Bind address for the HTTP/WebSocket/SSE API server. |
-| `network_enabled` | bool | `false` | Enable the OFP peer-to-peer network layer. |
-| `api_key` | string | `""` (empty) | API authentication key. When set, all endpoints except `/api/health` require `Authorization: Bearer <key>`. Empty means unauthenticated (local development only). |
-| `mode` | string | `"default"` | Kernel operating mode. See below. |
-| `language` | string | `"en"` | Language/locale code for CLI output and system messages. |
-| `usage_footer` | string | `"full"` | Controls usage info appended to responses. See below. |
+| `home_dir` | 路径 | `~/.openfang` | OpenFang 主目录，用于存放配置、代理和技能。 |
+| `data_dir` | 路径 | `~/.openfang/data` | SQLite 数据库和持久化数据的存储目录。 |
+| `log_level` | 字符串 | `"info"` | 日志详细级别。可选值：`trace`、`debug`、`info`、`warn`、`error`。 |
+| `api_listen` | 字符串 | `"127.0.0.1:50051"` | HTTP/WebSocket/SSE API 服务器的绑定地址。 |
+| `network_enabled` | 布尔值 | `false` | 是否启用 OFP 点对点网络层。 |
+| `api_key` | 字符串 | `""` (空) | API 认证密钥。设置后，除 `/api/health` 外的所有端点都需要携带 `Authorization: Bearer <密钥>` 头。空值表示无认证（仅限本地开发）。 |
+| `mode` | 字符串 | `"default"` | 内核运行模式，详见下表。 |
+| `language` | 字符串 | `"en"` | CLI 输出和系统消息的语言/区域代码。 |
+| `usage_footer` | 字符串 | `"full"` | 控制附加到响应中的用量信息，详见下表。 |
 
-**`mode` values:**
+**`mode` 可选值：**
 
-| Value | Behavior |
+| 值 | 行为 |
 |-------|----------|
-| `stable` | Conservative: no auto-updates, pinned models, frozen skill registry. Uses `FallbackDriver`. |
-| `default` | Balanced: standard operation. |
-| `dev` | Developer: experimental features enabled. |
+| `stable` | 保守模式：不自动更新、模型版本固定、技能注册表冻结。使用 `FallbackDriver`。 |
+| `default` | 平衡模式：标准操作。 |
+| `dev` | 开发者模式：启用实验性功能。 |
 
-**`usage_footer` values:**
+**`usage_footer` 可选值：**
 
-| Value | Behavior |
+| 值 | 行为 |
 |-------|----------|
-| `off` | No usage information shown. |
-| `tokens` | Show token counts only. |
-| `cost` | Show estimated cost only. |
-| `full` | Show both token counts and estimated cost (default). |
+| `off` | 不显示用量信息。 |
+| `tokens` | 仅显示令牌数量。 |
+| `cost` | 仅显示预估成本。 |
+| `full` | 同时显示令牌数量和预估成本（默认）。 |
 
 ---
 
 ### `[default_model]`
 
-Configures the primary LLM provider used when agents do not specify their own model.
+配置当代理未指定自有模型时使用的主要 LLM 提供商。
 
 ```toml
 [default_model]
@@ -265,39 +265,39 @@ api_key_env = "ANTHROPIC_API_KEY"
 # base_url = "https://api.anthropic.com"
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `provider` | string | `"anthropic"` | Provider name. Supported: `anthropic`, `gemini`, `openai`, `groq`, `openrouter`, `deepseek`, `together`, `mistral`, `fireworks`, `ollama`, `vllm`, `lmstudio`, `perplexity`, `cohere`, `ai21`, `cerebras`, `sambanova`, `huggingface`, `xai`, `replicate`. |
-| `model` | string | `"claude-sonnet-4-20250514"` | Model identifier. Aliases like `sonnet`, `haiku`, `gpt-4o`, `gemini-flash` are resolved by the model catalog. |
-| `api_key_env` | string | `"ANTHROPIC_API_KEY"` | Name of the environment variable holding the API key. The actual key is read from this env var at runtime, never stored in config. |
-| `base_url` | string or null | `null` | Override the API base URL. Useful for proxies or self-hosted endpoints. When `null`, the provider's default URL from the model catalog is used. |
+| `provider` | 字符串 | `"anthropic"` | 提供商名称。支持：`anthropic`、`gemini`、`openai`、`groq`、`openrouter`、`deepseek`、`together`、`mistral`、`fireworks`、`ollama`、`vllm`、`lmstudio`、`perplexity`、`cohere`、`ai21`、`cerebras`、`sambanova`、`huggingface`、`xai`、`replicate`。 |
+| `model` | 字符串 | `"claude-sonnet-4-20250514"` | 模型标识符。像 `sonnet`、`haiku`、`gpt-4o`、`gemini-flash` 这样的别名会被模型目录解析为具体模型。 |
+| `api_key_env` | 字符串 | `"ANTHROPIC_API_KEY"` | 存储 API 密钥的环境变量名称。实际密钥在运行时从此环境变量读取，从不存储在配置文件中。 |
+| `base_url` | 字符串或 null | `null` | 覆盖 API 的基础 URL。用于代理或自托管端点。当为 `null` 时，使用模型目录中该提供商的默认 URL。 |
 
 ---
 
 ### `[memory]`
 
-Configures the SQLite-backed memory substrate, including vector embeddings and memory decay.
+配置基于 SQLite 的记忆底层，包括向量嵌入和记忆衰减。
 
 ```toml
 [memory]
-# sqlite_path = "/custom/path/openfang.db"
+# sqlite_path = "/自定义路径/openfang.db"
 embedding_model = "all-MiniLM-L6-v2"
 consolidation_threshold = 10000
 decay_rate = 0.1
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `sqlite_path` | path or null | `null` | Explicit path to the SQLite database file. When `null`, defaults to `{data_dir}/openfang.db`. |
-| `embedding_model` | string | `"all-MiniLM-L6-v2"` | Model name used for generating vector embeddings for semantic memory search. |
-| `consolidation_threshold` | u64 | `10000` | Number of stored memories before automatic consolidation is triggered to merge and prune old entries. |
-| `decay_rate` | f32 | `0.1` | Memory confidence decay rate. `0.0` = no decay (memories never fade), `1.0` = aggressive decay. Values between 0.0 and 1.0. |
+| `sqlite_path` | 路径或 null | `null` | SQLite 数据库文件的显式路径。当为 `null` 时，默认为 `{data_dir}/openfang.db`。 |
+| `embedding_model` | 字符串 | `"all-MiniLM-L6-v2"` | 用于生成语义记忆搜索所需向量嵌入的模型名称。 |
+| `consolidation_threshold` | 无符号64位整数 | `10000` | 存储的记忆数量达到此阈值时，触发自动整理，合并和清理旧条目。 |
+| `decay_rate` | 32位浮点数 | `0.1` | 记忆置信度的衰减率。`0.0` = 无衰减（记忆永不消逝），`1.0` = 激进衰减。取值在 0.0 到 1.0 之间。 |
 
 ---
 
 ### `[network]`
 
-Configures the OFP (OpenFang Protocol) peer-to-peer networking layer with HMAC-SHA256 mutual authentication.
+配置使用 HMAC-SHA256 双向认证的 OFP（OpenFang 协议）点对点网络层。
 
 ```toml
 [network]
@@ -308,19 +308,19 @@ max_peers = 50
 shared_secret = "my-cluster-secret"
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `listen_addresses` | list of strings | `["/ip4/0.0.0.0/tcp/0"]` | libp2p multiaddresses to listen on. Port `0` means auto-assign. |
-| `bootstrap_peers` | list of strings | `[]` | Multiaddresses of bootstrap peers for DHT discovery. |
-| `mdns_enabled` | bool | `true` | Enable mDNS for automatic local network peer discovery. |
-| `max_peers` | u32 | `50` | Maximum number of simultaneously connected peers. |
-| `shared_secret` | string | `""` (empty) | Pre-shared secret for OFP HMAC-SHA256 mutual authentication. **Required** when `network_enabled = true`. Both sides must use the same secret. Redacted in logs. |
+| `listen_addresses` | 字符串列表 | `["/ip4/0.0.0.0/tcp/0"]` | libp2p 的多地址监听列表。端口 `0` 表示自动分配。 |
+| `bootstrap_peers` | 字符串列表 | `[]` | 用于 DHT 发现的引导节点的多地址列表。 |
+| `mdns_enabled` | 布尔值 | `true` | 是否启用 mDNS 进行本地网络中的自动对等发现。 |
+| `max_peers` | 无符号32位整数 | `50` | 最大同时连接的对等节点数。 |
+| `shared_secret` | 字符串 | `""` (空) | 用于 OFP HMAC-SHA256 双向认证的预共享密钥。当 `network_enabled = true` 时**必须设置**。通信双方必须使用相同的密钥。该值在日志中会被遮蔽。 |
 
 ---
 
 ### `[web]`
 
-Configures web search and web fetch capabilities used by agent tools.
+配置代理工具使用的网络搜索和网页获取功能。
 
 ```toml
 [web]
@@ -328,20 +328,20 @@ search_provider = "auto"
 cache_ttl_minutes = 15
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `search_provider` | string | `"auto"` | Which search engine to use. See values below. |
-| `cache_ttl_minutes` | u64 | `15` | Cache duration for search/fetch results in minutes. `0` = caching disabled. |
+| `search_provider` | 字符串 | `"auto"` | 使用的搜索引擎，可选值见下表。 |
+| `cache_ttl_minutes` | 无符号64位整数 | `15` | 搜索结果/抓取结果的缓存时长（分钟）。`0` = 禁用缓存。 |
 
-**`search_provider` values:**
+**`search_provider` 可选值：**
 
-| Value | Description |
+| 值 | 描述 |
 |-------|-------------|
-| `auto` | Cascading fallback: tries Tavily, then Brave, then Perplexity, then DuckDuckGo, based on which API keys are available. |
-| `brave` | Brave Search API. Requires `BRAVE_API_KEY`. |
-| `tavily` | Tavily AI-native search. Requires `TAVILY_API_KEY`. |
-| `perplexity` | Perplexity AI search. Requires `PERPLEXITY_API_KEY`. |
-| `duckduckgo` | DuckDuckGo HTML scraping. No API key needed. |
+| `auto` | 级联回退：根据可用 API 密钥，依次尝试 Tavily、Brave、Perplexity，最后是 DuckDuckGo。 |
+| `brave` | Brave 搜索引擎 API。需要 `BRAVE_API_KEY`。 |
+| `tavily` | Tavily AI 原生搜索。需要 `TAVILY_API_KEY`。 |
+| `perplexity` | Perplexity AI 搜索。需要 `PERPLEXITY_API_KEY`。 |
+| `duckduckgo` | DuckDuckGo HTML 抓取搜索。无需 API 密钥。 |
 
 #### `[web.brave]`
 
@@ -354,13 +354,13 @@ search_lang = ""
 freshness = ""
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `api_key_env` | string | `"BRAVE_API_KEY"` | Environment variable name holding the Brave Search API key. |
-| `max_results` | usize | `5` | Maximum number of search results to return. |
-| `country` | string | `""` | Country code for localized results (e.g., `"US"`, `"GB"`). Empty = no filter. |
-| `search_lang` | string | `""` | Language code (e.g., `"en"`, `"fr"`). Empty = no filter. |
-| `freshness` | string | `""` | Freshness filter. `"pd"` = past day, `"pw"` = past week, `"pm"` = past month. Empty = no filter. |
+| `api_key_env` | 字符串 | `"BRAVE_API_KEY"` | 存储 Brave Search API 密钥的环境变量名称。 |
+| `max_results` | usize | `5` | 返回的最大搜索结果数量。 |
+| `country` | 字符串 | `""` | 用于本地化结果的国家代码（如 `"US"`、`"GB"`）。空值表示不筛选。 |
+| `search_lang` | 字符串 | `""` | 语言代码（如 `"en"`、`"fr"`）。空值表示不筛选。 |
+| `freshness` | 字符串 | `""` | 时效性筛选。`"pd"` = 过去一天，`"pw"` = 过去一周，`"pm"` = 过去一月。空值表示不筛选。 |
 
 #### `[web.tavily]`
 
@@ -372,12 +372,12 @@ max_results = 5
 include_answer = true
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `api_key_env` | string | `"TAVILY_API_KEY"` | Environment variable name holding the Tavily API key. |
-| `search_depth` | string | `"basic"` | Search depth: `"basic"` for fast results, `"advanced"` for deeper analysis. |
-| `max_results` | usize | `5` | Maximum number of search results to return. |
-| `include_answer` | bool | `true` | Whether to include Tavily's AI-generated answer summary in results. |
+| `api_key_env` | 字符串 | `"TAVILY_API_KEY"` | 存储 Tavily API 密钥的环境变量名称。 |
+| `search_depth` | 字符串 | `"basic"` | 搜索深度：`"basic"` 快速获取结果，`"advanced"` 进行更深入分析。 |
+| `max_results` | usize | `5` | 返回的最大搜索结果数量。 |
+| `include_answer` | 布尔值 | `true` | 是否在结果中包含 Tavily 生成的 AI 回答摘要。 |
 
 #### `[web.perplexity]`
 
@@ -387,10 +387,10 @@ api_key_env = "PERPLEXITY_API_KEY"
 model = "sonar"
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `api_key_env` | string | `"PERPLEXITY_API_KEY"` | Environment variable name holding the Perplexity API key. |
-| `model` | string | `"sonar"` | Perplexity model to use for search queries. |
+| `api_key_env` | 字符串 | `"PERPLEXITY_API_KEY"` | 存储 Perplexity API 密钥的环境变量名称。 |
+| `model` | 字符串 | `"sonar"` | 用于搜索查询的 Perplexity 模型。 |
 
 #### `[web.fetch]`
 
@@ -402,20 +402,20 @@ timeout_secs = 30
 readability = true
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `max_chars` | usize | `50000` | Maximum characters returned in fetched content. Content exceeding this is truncated. |
-| `max_response_bytes` | usize | `10485760` (10 MB) | Maximum HTTP response body size in bytes. |
-| `timeout_secs` | u64 | `30` | HTTP request timeout in seconds. |
-| `readability` | bool | `true` | Enable HTML-to-Markdown readability extraction. When true, fetched HTML is converted to clean Markdown. |
+| `max_chars` | usize | `50000` | 抓取内容中返回的最大字符数。超出此限制的内容将被截断。 |
+| `max_response_bytes` | usize | `10485760` (10 MB) | HTTP 响应体的最大字节数。 |
+| `timeout_secs` | 无符号64位整数 | `30` | HTTP 请求超时时间（秒）。 |
+| `readability` | 布尔值 | `true` | 是否启用 HTML 到 Markdown 的可读性提取。启用后，抓取的 HTML 会被转换为清晰的 Markdown 格式。 |
 
 ---
 
 ### `[channels]`
 
-All 40 channel adapters are configured under `[channels.<name>]`. Each channel is `Option<T>` -- omitting the section disables the adapter entirely. Including the section header (even empty) enables it with default values.
+所有 40 种渠道适配器都在 `[channels.<名称>]` 下配置。每个渠道都是 `Option<T>` 类型——省略该部分将完全禁用该适配器。包含该部分配置头（即使是空的）则会启用它并使用默认值。
 
-Every channel config includes a `default_agent` field (optional agent name to route messages to) and an `overrides` sub-table (see [Channel Overrides](#channel-overrides)).
+每个渠道配置都包含一个可选的 `default_agent` 字段（用于指定将消息路由到的代理名称）和一个 `overrides` 子表（详见[渠道覆盖配置](#渠道覆盖配置)）。
 
 #### `[channels.telegram]`
 
@@ -427,12 +427,12 @@ allowed_users = []
 poll_interval_secs = 1
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `bot_token_env` | string | `"TELEGRAM_BOT_TOKEN"` | Env var holding the Telegram Bot API token. |
-| `allowed_users` | list of i64 | `[]` | Telegram user IDs allowed to interact. Empty = allow all. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
-| `poll_interval_secs` | u64 | `1` | Long-polling interval in seconds. |
+| `bot_token_env` | 字符串 | `"TELEGRAM_BOT_TOKEN"` | 存储 Telegram Bot API 令牌的环境变量名称。 |
+| `allowed_users` | 64位整数列表 | `[]` | 允许与之交互的 Telegram 用户 ID。空列表表示允许所有用户。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
+| `poll_interval_secs` | 无符号64位整数 | `1` | 长轮询间隔（秒）。 |
 
 #### `[channels.discord]`
 
@@ -444,12 +444,12 @@ allowed_guilds = []
 intents = 33280
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `bot_token_env` | string | `"DISCORD_BOT_TOKEN"` | Env var holding the Discord bot token. |
-| `allowed_guilds` | list of u64 | `[]` | Guild (server) IDs allowed. Empty = allow all. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
-| `intents` | u64 | `33280` | Gateway intents bitmask. Default = `GUILD_MESSAGES \| MESSAGE_CONTENT`. |
+| `bot_token_env` | 字符串 | `"DISCORD_BOT_TOKEN"` | 存储 Discord 机器人令牌的环境变量名称。 |
+| `allowed_guilds` | 无符号64位整数列表 | `[]` | 允许的服务器（Guild）ID。空列表表示允许所有服务器。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
+| `intents` | 无符号64位整数 | `33280` | 网关意图位掩码。默认值 = `GUILD_MESSAGES \| MESSAGE_CONTENT`。 |
 
 #### `[channels.slack]`
 
@@ -460,12 +460,12 @@ bot_token_env = "SLACK_BOT_TOKEN"
 allowed_channels = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `app_token_env` | string | `"SLACK_APP_TOKEN"` | Env var holding the Slack app-level token (`xapp-`) for Socket Mode. |
-| `bot_token_env` | string | `"SLACK_BOT_TOKEN"` | Env var holding the Slack bot token (`xoxb-`) for REST API. |
-| `allowed_channels` | list of strings | `[]` | Channel IDs allowed. Empty = allow all. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `app_token_env` | 字符串 | `"SLACK_APP_TOKEN"` | 存储 Slack Socket 模式应用级令牌（`xapp-`）的环境变量名称。 |
+| `bot_token_env` | 字符串 | `"SLACK_BOT_TOKEN"` | 存储 Slack REST API 机器人令牌（`xoxb-`）的环境变量名称。 |
+| `allowed_channels` | 字符串列表 | `[]` | 允许的频道 ID。空列表表示允许所有频道。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.whatsapp]`
 
@@ -478,14 +478,14 @@ webhook_port = 8443
 allowed_users = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `access_token_env` | string | `"WHATSAPP_ACCESS_TOKEN"` | Env var holding the WhatsApp Cloud API access token. |
-| `verify_token_env` | string | `"WHATSAPP_VERIFY_TOKEN"` | Env var holding the webhook verification token. |
-| `phone_number_id` | string | `""` | WhatsApp Business phone number ID. |
-| `webhook_port` | u16 | `8443` | Port to listen for incoming webhook callbacks. |
-| `allowed_users` | list of strings | `[]` | Phone numbers allowed. Empty = allow all. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `access_token_env` | 字符串 | `"WHATSAPP_ACCESS_TOKEN"` | 存储 WhatsApp Cloud API 访问令牌的环境变量名称。 |
+| `verify_token_env` | 字符串 | `"WHATSAPP_VERIFY_TOKEN"` | 存储 webhook 验证令牌的环境变量名称。 |
+| `phone_number_id` | 字符串 | `""` | WhatsApp Business 电话号码 ID。 |
+| `webhook_port` | 无符号16位整数 | `8443` | 监听传入 webhook 回调的端口。 |
+| `allowed_users` | 字符串列表 | `[]` | 允许的手机号码。空列表表示允许所有。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.signal]`
 
@@ -496,12 +496,12 @@ phone_number = ""
 allowed_users = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `api_url` | string | `"http://localhost:8080"` | URL of the signal-cli REST API. |
-| `phone_number` | string | `""` | Registered phone number for the bot. |
-| `allowed_users` | list of strings | `[]` | Allowed phone numbers. Empty = allow all. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `api_url` | 字符串 | `"http://localhost:8080"` | signal-cli REST API 的 URL。 |
+| `phone_number` | 字符串 | `""` | 机器人注册的电话号码。 |
+| `allowed_users` | 字符串列表 | `[]` | 允许的电话号码。空列表表示允许所有。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.matrix]`
 
@@ -513,13 +513,13 @@ access_token_env = "MATRIX_ACCESS_TOKEN"
 allowed_rooms = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `homeserver_url` | string | `"https://matrix.org"` | Matrix homeserver URL. |
-| `user_id` | string | `""` | Bot user ID (e.g., `"@openfang:matrix.org"`). |
-| `access_token_env` | string | `"MATRIX_ACCESS_TOKEN"` | Env var holding the Matrix access token. |
-| `allowed_rooms` | list of strings | `[]` | Room IDs to listen in. Empty = all joined rooms. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `homeserver_url` | 字符串 | `"https://matrix.org"` | Matrix 家庭服务器 URL。 |
+| `user_id` | 字符串 | `""` | 机器人用户 ID（例如 `"@openfang:matrix.org"`）。 |
+| `access_token_env` | 字符串 | `"MATRIX_ACCESS_TOKEN"` | 存储 Matrix 访问令牌的环境变量名称。 |
+| `allowed_rooms` | 字符串列表 | `[]` | 监听的房间 ID。空列表表示监听所有已加入的房间。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.email]`
 
@@ -536,18 +536,18 @@ folders = ["INBOX"]
 allowed_senders = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `imap_host` | string | `""` | IMAP server hostname. |
-| `imap_port` | u16 | `993` | IMAP server port (993 for TLS). |
-| `smtp_host` | string | `""` | SMTP server hostname. |
-| `smtp_port` | u16 | `587` | SMTP server port (587 for STARTTLS). |
-| `username` | string | `""` | Email address for both IMAP and SMTP. |
-| `password_env` | string | `"EMAIL_PASSWORD"` | Env var holding the email password or app password. |
-| `poll_interval_secs` | u64 | `30` | IMAP polling interval in seconds. |
-| `folders` | list of strings | `["INBOX"]` | IMAP folders to monitor. |
-| `allowed_senders` | list of strings | `[]` | Only process emails from these senders. Empty = all. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `imap_host` | 字符串 | `""` | IMAP 服务器主机名。 |
+| `imap_port` | 无符号16位整数 | `993` | IMAP 服务器端口（TLS 使用 993）。 |
+| `smtp_host` | 字符串 | `""` | SMTP 服务器主机名。 |
+| `smtp_port` | 无符号16位整数 | `587` | SMTP 服务器端口（STARTTLS 使用 587）。 |
+| `username` | 字符串 | `""` | 用于 IMAP 和 SMTP 的邮箱地址。 |
+| `password_env` | 字符串 | `"EMAIL_PASSWORD"` | 存储邮箱密码或应用专用密码的环境变量名称。 |
+| `poll_interval_secs` | 无符号64位整数 | `30` | IMAP 轮询间隔（秒）。 |
+| `folders` | 字符串列表 | `["INBOX"]` | 需要监控的 IMAP 文件夹。 |
+| `allowed_senders` | 字符串列表 | `[]` | 只处理来自这些发件人的邮件。空列表表示处理所有。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.teams]`
 
@@ -559,13 +559,13 @@ webhook_port = 3978
 allowed_tenants = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `app_id` | string | `""` | Azure Bot App ID. |
-| `app_password_env` | string | `"TEAMS_APP_PASSWORD"` | Env var holding the Azure Bot Framework app password. |
-| `webhook_port` | u16 | `3978` | Port for the Bot Framework incoming webhook. |
-| `allowed_tenants` | list of strings | `[]` | Azure AD tenant IDs allowed. Empty = allow all. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `app_id` | 字符串 | `""` | Azure Bot 应用 ID。 |
+| `app_password_env` | 字符串 | `"TEAMS_APP_PASSWORD"` | 存储 Azure Bot Framework 应用密码的环境变量名称。 |
+| `webhook_port` | 无符号16位整数 | `3978` | Bot Framework 传入 webhook 的端口。 |
+| `allowed_tenants` | 字符串列表 | `[]` | 允许的 Azure AD 租户 ID。空列表表示允许所有。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.mattermost]`
 
@@ -576,12 +576,12 @@ token_env = "MATTERMOST_TOKEN"
 allowed_channels = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `server_url` | string | `""` | Mattermost server URL. |
-| `token_env` | string | `"MATTERMOST_TOKEN"` | Env var holding the Mattermost bot token. |
-| `allowed_channels` | list of strings | `[]` | Channel IDs to listen in. Empty = all. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `server_url` | 字符串 | `""` | Mattermost 服务器 URL。 |
+| `token_env` | 字符串 | `"MATTERMOST_TOKEN"` | 存储 Mattermost 机器人令牌的环境变量名称。 |
+| `allowed_channels` | 字符串列表 | `[]` | 监听的频道 ID。空列表表示监听所有。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.irc]`
 
@@ -595,15 +595,15 @@ channels = ["#openfang"]
 use_tls = false
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `server` | string | `"irc.libera.chat"` | IRC server hostname. |
-| `port` | u16 | `6667` | IRC server port. |
-| `nick` | string | `"openfang"` | Bot nickname. |
-| `password_env` | string or null | `null` | Env var holding the server password (optional). |
-| `channels` | list of strings | `[]` | IRC channels to join (e.g., `["#openfang", "#general"]`). |
-| `use_tls` | bool | `false` | Use TLS for the connection. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `server` | 字符串 | `"irc.libera.chat"` | IRC 服务器主机名。 |
+| `port` | 无符号16位整数 | `6667` | IRC 服务器端口。 |
+| `nick` | 字符串 | `"openfang"` | 机器人昵称。 |
+| `password_env` | 字符串或 null | `null` | 存储服务器密码的环境变量名称（可选）。 |
+| `channels` | 字符串列表 | `[]` | 要加入的 IRC 频道（例如 `["#openfang", "#general"]`）。 |
+| `use_tls` | 布尔值 | `false` | 是否对连接使用 TLS。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.google_chat]`
 
@@ -614,12 +614,12 @@ space_ids = []
 webhook_port = 8444
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `service_account_env` | string | `"GOOGLE_CHAT_SERVICE_ACCOUNT"` | Env var holding the service account JSON key. |
-| `space_ids` | list of strings | `[]` | Google Chat space IDs to listen in. |
-| `webhook_port` | u16 | `8444` | Port for the incoming webhook. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `service_account_env` | 字符串 | `"GOOGLE_CHAT_SERVICE_ACCOUNT"` | 存储服务账号 JSON 密钥的环境变量名称。 |
+| `space_ids` | 字符串列表 | `[]` | 监听的 Google Chat 空间 ID。 |
+| `webhook_port` | 无符号16位整数 | `8444` | 传入 webhook 的端口。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.twitch]`
 
@@ -630,12 +630,12 @@ channels = ["mychannel"]
 nick = "openfang"
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `oauth_token_env` | string | `"TWITCH_OAUTH_TOKEN"` | Env var holding the Twitch OAuth token. |
-| `channels` | list of strings | `[]` | Twitch channels to join (without `#` prefix). |
-| `nick` | string | `"openfang"` | Bot nickname in Twitch chat. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `oauth_token_env` | 字符串 | `"TWITCH_OAUTH_TOKEN"` | 存储 Twitch OAuth 令牌的环境变量名称。 |
+| `channels` | 字符串列表 | `[]` | 要加入的 Twitch 频道（不加 `#` 前缀）。 |
+| `nick` | 字符串 | `"openfang"` | 机器人在 Twitch 聊天中的昵称。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.rocketchat]`
 
@@ -647,13 +647,13 @@ user_id = ""
 allowed_channels = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `server_url` | string | `""` | Rocket.Chat server URL. |
-| `token_env` | string | `"ROCKETCHAT_TOKEN"` | Env var holding the Rocket.Chat auth token. |
-| `user_id` | string | `""` | Bot user ID. |
-| `allowed_channels` | list of strings | `[]` | Channel IDs to listen in. Empty = all. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `server_url` | 字符串 | `""` | Rocket.Chat 服务器 URL。 |
+| `token_env` | 字符串 | `"ROCKETCHAT_TOKEN"` | 存储 Rocket.Chat 认证令牌的环境变量名称。 |
+| `user_id` | 字符串 | `""` | 机器人用户 ID。 |
+| `allowed_channels` | 字符串列表 | `[]` | 监听的频道 ID。空列表表示监听所有。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.zulip]`
 
@@ -665,13 +665,13 @@ api_key_env = "ZULIP_API_KEY"
 streams = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `server_url` | string | `""` | Zulip server URL. |
-| `bot_email` | string | `""` | Bot email address registered in Zulip. |
-| `api_key_env` | string | `"ZULIP_API_KEY"` | Env var holding the Zulip API key. |
-| `streams` | list of strings | `[]` | Stream names to listen in. Empty = all. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `server_url` | 字符串 | `""` | Zulip 服务器 URL。 |
+| `bot_email` | 字符串 | `""` | 在 Zulip 中注册的机器人邮箱地址。 |
+| `api_key_env` | 字符串 | `"ZULIP_API_KEY"` | 存储 Zulip API 密钥的环境变量名称。 |
+| `streams` | 字符串列表 | `[]` | 监听的流名称。空列表表示监听所有。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.xmpp]`
 
@@ -684,14 +684,14 @@ port = 5222
 rooms = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `jid` | string | `""` | XMPP JID (e.g., `"bot@jabber.org"`). |
-| `password_env` | string | `"XMPP_PASSWORD"` | Env var holding the XMPP password. |
-| `server` | string | `""` | XMPP server hostname. Defaults to the JID domain if empty. |
-| `port` | u16 | `5222` | XMPP server port. |
-| `rooms` | list of strings | `[]` | MUC (multi-user chat) rooms to join. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `jid` | 字符串 | `""` | XMPP JID（例如 `"bot@jabber.org"`）。 |
+| `password_env` | 字符串 | `"XMPP_PASSWORD"` | 存储 XMPP 密码的环境变量名称。 |
+| `server` | 字符串 | `""` | XMPP 服务器主机名。如果为空，则默认为 JID 的域名部分。 |
+| `port` | 无符号16位整数 | `5222` | XMPP 服务器端口。 |
+| `rooms` | 字符串列表 | `[]` | 要加入的 MUC（多用户聊天）房间。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.line]`
 
@@ -702,12 +702,12 @@ access_token_env = "LINE_CHANNEL_ACCESS_TOKEN"
 webhook_port = 8450
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `channel_secret_env` | string | `"LINE_CHANNEL_SECRET"` | Env var holding the LINE channel secret. |
-| `access_token_env` | string | `"LINE_CHANNEL_ACCESS_TOKEN"` | Env var holding the LINE channel access token. |
-| `webhook_port` | u16 | `8450` | Port for the incoming webhook. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `channel_secret_env` | 字符串 | `"LINE_CHANNEL_SECRET"` | 存储 LINE 渠道密文的环境变量名称。 |
+| `access_token_env` | 字符串 | `"LINE_CHANNEL_ACCESS_TOKEN"` | 存储 LINE 渠道访问令牌的环境变量名称。 |
+| `webhook_port` | 无符号16位整数 | `8450` | 传入 webhook 的端口。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.viber]`
 
@@ -718,12 +718,12 @@ webhook_url = ""
 webhook_port = 8451
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `auth_token_env` | string | `"VIBER_AUTH_TOKEN"` | Env var holding the Viber Bot auth token. |
-| `webhook_url` | string | `""` | Public URL for the Viber webhook endpoint. |
-| `webhook_port` | u16 | `8451` | Port for the incoming webhook. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `auth_token_env` | 字符串 | `"VIBER_AUTH_TOKEN"` | 存储 Viber Bot 认证令牌的环境变量名称。 |
+| `webhook_url` | 字符串 | `""` | Viber webhook 端点的公网 URL。 |
+| `webhook_port` | 无符号16位整数 | `8451` | 传入 webhook 的端口。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.messenger]`
 
@@ -734,12 +734,12 @@ verify_token_env = "MESSENGER_VERIFY_TOKEN"
 webhook_port = 8452
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `page_token_env` | string | `"MESSENGER_PAGE_TOKEN"` | Env var holding the Facebook page access token. |
-| `verify_token_env` | string | `"MESSENGER_VERIFY_TOKEN"` | Env var holding the webhook verify token. |
-| `webhook_port` | u16 | `8452` | Port for the incoming webhook. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `page_token_env` | 字符串 | `"MESSENGER_PAGE_TOKEN"` | 存储 Facebook 主页访问令牌的环境变量名称。 |
+| `verify_token_env` | 字符串 | `"MESSENGER_VERIFY_TOKEN"` | 存储 webhook 验证令牌的环境变量名称。 |
+| `webhook_port` | 无符号16位整数 | `8452` | 传入 webhook 的端口。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.reddit]`
 
@@ -752,14 +752,14 @@ password_env = "REDDIT_PASSWORD"
 subreddits = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `client_id` | string | `""` | Reddit app client ID. |
-| `client_secret_env` | string | `"REDDIT_CLIENT_SECRET"` | Env var holding the Reddit client secret. |
-| `username` | string | `""` | Reddit bot username. |
-| `password_env` | string | `"REDDIT_PASSWORD"` | Env var holding the Reddit bot password. |
-| `subreddits` | list of strings | `[]` | Subreddit names to monitor. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `client_id` | 字符串 | `""` | Reddit 应用客户端 ID。 |
+| `client_secret_env` | 字符串 | `"REDDIT_CLIENT_SECRET"` | 存储 Reddit 客户端密文的环境变量名称。 |
+| `username` | 字符串 | `""` | Reddit 机器人用户名。 |
+| `password_env` | 字符串 | `"REDDIT_PASSWORD"` | 存储 Reddit 机器人密码的环境变量名称。 |
+| `subreddits` | 字符串列表 | `[]` | 需要监控的子版块名称。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.mastodon]`
 
@@ -769,11 +769,11 @@ instance_url = "https://mastodon.social"
 access_token_env = "MASTODON_ACCESS_TOKEN"
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `instance_url` | string | `""` | Mastodon instance URL (e.g., `"https://mastodon.social"`). |
-| `access_token_env` | string | `"MASTODON_ACCESS_TOKEN"` | Env var holding the Mastodon access token. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `instance_url` | 字符串 | `""` | Mastodon 实例 URL（例如 `"https://mastodon.social"`）。 |
+| `access_token_env` | 字符串 | `"MASTODON_ACCESS_TOKEN"` | 存储 Mastodon 访问令牌的环境变量名称。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.bluesky]`
 
@@ -784,12 +784,12 @@ app_password_env = "BLUESKY_APP_PASSWORD"
 service_url = "https://bsky.social"
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `identifier` | string | `""` | Bluesky handle or DID. |
-| `app_password_env` | string | `"BLUESKY_APP_PASSWORD"` | Env var holding the Bluesky app password. |
-| `service_url` | string | `"https://bsky.social"` | PDS (Personal Data Server) URL. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `identifier` | 字符串 | `""` | Bluesky 用户名或 DID。 |
+| `app_password_env` | 字符串 | `"BLUESKY_APP_PASSWORD"` | 存储 Bluesky 应用密码的环境变量名称。 |
+| `service_url` | 字符串 | `"https://bsky.social"` | PDS（个人数据服务器）URL。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.feishu]`
 
@@ -800,12 +800,12 @@ app_secret_env = "FEISHU_APP_SECRET"
 webhook_port = 8453
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `app_id` | string | `""` | Feishu/Lark app ID. |
-| `app_secret_env` | string | `"FEISHU_APP_SECRET"` | Env var holding the Feishu app secret. |
-| `webhook_port` | u16 | `8453` | Port for the incoming webhook. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `app_id` | 字符串 | `""` | 飞书/Lark 应用 ID。 |
+| `app_secret_env` | 字符串 | `"FEISHU_APP_SECRET"` | 存储飞书应用密文的环境变量名称。 |
+| `webhook_port` | 无符号16位整数 | `8453` | 传入 webhook 的端口。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.revolt]`
 
@@ -815,11 +815,11 @@ bot_token_env = "REVOLT_BOT_TOKEN"
 api_url = "https://api.revolt.chat"
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `bot_token_env` | string | `"REVOLT_BOT_TOKEN"` | Env var holding the Revolt bot token. |
-| `api_url` | string | `"https://api.revolt.chat"` | Revolt API base URL. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `bot_token_env` | 字符串 | `"REVOLT_BOT_TOKEN"` | 存储 Revolt 机器人令牌的环境变量名称。 |
+| `api_url` | 字符串 | `"https://api.revolt.chat"` | Revolt API 基础 URL。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.nextcloud]`
 
@@ -830,12 +830,12 @@ token_env = "NEXTCLOUD_TOKEN"
 allowed_rooms = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `server_url` | string | `""` | Nextcloud server URL. |
-| `token_env` | string | `"NEXTCLOUD_TOKEN"` | Env var holding the Nextcloud Talk auth token. |
-| `allowed_rooms` | list of strings | `[]` | Room tokens to listen in. Empty = all. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `server_url` | 字符串 | `""` | Nextcloud 服务器 URL。 |
+| `token_env` | 字符串 | `"NEXTCLOUD_TOKEN"` | 存储 Nextcloud Talk 认证令牌的环境变量名称。 |
+| `allowed_rooms` | 字符串列表 | `[]` | 监听的房间令牌。空列表表示监听所有。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.guilded]`
 
@@ -845,11 +845,11 @@ bot_token_env = "GUILDED_BOT_TOKEN"
 server_ids = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `bot_token_env` | string | `"GUILDED_BOT_TOKEN"` | Env var holding the Guilded bot token. |
-| `server_ids` | list of strings | `[]` | Server IDs to listen in. Empty = all. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `bot_token_env` | 字符串 | `"GUILDED_BOT_TOKEN"` | 存储 Guilded 机器人令牌的环境变量名称。 |
+| `server_ids` | 字符串列表 | `[]` | 监听的服务器 ID。空列表表示监听所有。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.keybase]`
 
@@ -860,12 +860,12 @@ paperkey_env = "KEYBASE_PAPERKEY"
 allowed_teams = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `username` | string | `""` | Keybase username. |
-| `paperkey_env` | string | `"KEYBASE_PAPERKEY"` | Env var holding the Keybase paper key. |
-| `allowed_teams` | list of strings | `[]` | Team names to listen in. Empty = all DMs. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `username` | 字符串 | `""` | Keybase 用户名。 |
+| `paperkey_env` | 字符串 | `"KEYBASE_PAPERKEY"` | 存储 Keybase 纸质密钥的环境变量名称。 |
+| `allowed_teams` | 字符串列表 | `[]` | 监听的团队名称。空列表表示监听所有私信。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.threema]`
 
@@ -876,12 +876,12 @@ secret_env = "THREEMA_SECRET"
 webhook_port = 8454
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `threema_id` | string | `""` | Threema Gateway ID. |
-| `secret_env` | string | `"THREEMA_SECRET"` | Env var holding the Threema API secret. |
-| `webhook_port` | u16 | `8454` | Port for the incoming webhook. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `threema_id` | 字符串 | `""` | Threema Gateway ID。 |
+| `secret_env` | 字符串 | `"THREEMA_SECRET"` | 存储 Threema API 密文的环境变量名称。 |
+| `webhook_port` | 无符号16位整数 | `8454` | 传入 webhook 的端口。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.nostr]`
 
@@ -891,11 +891,11 @@ private_key_env = "NOSTR_PRIVATE_KEY"
 relays = ["wss://relay.damus.io"]
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `private_key_env` | string | `"NOSTR_PRIVATE_KEY"` | Env var holding the Nostr private key (nsec or hex format). |
-| `relays` | list of strings | `["wss://relay.damus.io"]` | Nostr relay WebSocket URLs to connect to. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `private_key_env` | 字符串 | `"NOSTR_PRIVATE_KEY"` | 存储 Nostr 私钥（nsec 或十六进制格式）的环境变量名称。 |
+| `relays` | 字符串列表 | `["wss://relay.damus.io"]` | 要连接的 Nostr 中继 WebSocket URL。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.webex]`
 
@@ -905,11 +905,11 @@ bot_token_env = "WEBEX_BOT_TOKEN"
 allowed_rooms = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `bot_token_env` | string | `"WEBEX_BOT_TOKEN"` | Env var holding the Webex bot token. |
-| `allowed_rooms` | list of strings | `[]` | Room IDs to listen in. Empty = all. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `bot_token_env` | 字符串 | `"WEBEX_BOT_TOKEN"` | 存储 Webex 机器人令牌的环境变量名称。 |
+| `allowed_rooms` | 字符串列表 | `[]` | 监听的房间 ID。空列表表示监听所有。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.pumble]`
 
@@ -919,11 +919,11 @@ bot_token_env = "PUMBLE_BOT_TOKEN"
 webhook_port = 8455
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `bot_token_env` | string | `"PUMBLE_BOT_TOKEN"` | Env var holding the Pumble bot token. |
-| `webhook_port` | u16 | `8455` | Port for the incoming webhook. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `bot_token_env` | 字符串 | `"PUMBLE_BOT_TOKEN"` | 存储 Pumble 机器人令牌的环境变量名称。 |
+| `webhook_port` | 无符号16位整数 | `8455` | 传入 webhook 的端口。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.flock]`
 
@@ -933,11 +933,11 @@ bot_token_env = "FLOCK_BOT_TOKEN"
 webhook_port = 8456
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `bot_token_env` | string | `"FLOCK_BOT_TOKEN"` | Env var holding the Flock bot token. |
-| `webhook_port` | u16 | `8456` | Port for the incoming webhook. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `bot_token_env` | 字符串 | `"FLOCK_BOT_TOKEN"` | 存储 Flock 机器人令牌的环境变量名称。 |
+| `webhook_port` | 无符号16位整数 | `8456` | 传入 webhook 的端口。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.twist]`
 
@@ -948,12 +948,12 @@ workspace_id = ""
 allowed_channels = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `token_env` | string | `"TWIST_TOKEN"` | Env var holding the Twist API token. |
-| `workspace_id` | string | `""` | Twist workspace ID. |
-| `allowed_channels` | list of strings | `[]` | Channel IDs to listen in. Empty = all. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `token_env` | 字符串 | `"TWIST_TOKEN"` | 存储 Twist API 令牌的环境变量名称。 |
+| `workspace_id` | 字符串 | `""` | Twist 工作空间 ID。 |
+| `allowed_channels` | 字符串列表 | `[]` | 监听的频道 ID。空列表表示监听所有。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.mumble]`
 
@@ -966,14 +966,14 @@ password_env = "MUMBLE_PASSWORD"
 channel = ""
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `host` | string | `""` | Mumble server hostname. |
-| `port` | u16 | `64738` | Mumble server port. |
-| `username` | string | `"openfang"` | Bot username in Mumble. |
-| `password_env` | string | `"MUMBLE_PASSWORD"` | Env var holding the Mumble server password. |
-| `channel` | string | `""` | Mumble channel to join. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `host` | 字符串 | `""` | Mumble 服务器主机名。 |
+| `port` | 无符号16位整数 | `64738` | Mumble 服务器端口。 |
+| `username` | 字符串 | `"openfang"` | 机器人在 Mumble 中的用户名。 |
+| `password_env` | 字符串 | `"MUMBLE_PASSWORD"` | 存储 Mumble 服务器密码的环境变量名称。 |
+| `channel` | 字符串 | `""` | 要加入的 Mumble 频道。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.dingtalk]`
 
@@ -984,12 +984,12 @@ secret_env = "DINGTALK_SECRET"
 webhook_port = 8457
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `access_token_env` | string | `"DINGTALK_ACCESS_TOKEN"` | Env var holding the DingTalk webhook access token. |
-| `secret_env` | string | `"DINGTALK_SECRET"` | Env var holding the DingTalk signing secret. |
-| `webhook_port` | u16 | `8457` | Port for the incoming webhook. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `access_token_env` | 字符串 | `"DINGTALK_ACCESS_TOKEN"` | 存储钉钉 webhook 访问令牌的环境变量名称。 |
+| `secret_env` | 字符串 | `"DINGTALK_SECRET"` | 存储钉钉签名密文的环境变量名称。 |
+| `webhook_port` | 无符号16位整数 | `8457` | 传入 webhook 的端口。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.discourse]`
 
@@ -1001,13 +1001,13 @@ api_username = "system"
 categories = []
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `base_url` | string | `""` | Discourse forum base URL. |
-| `api_key_env` | string | `"DISCOURSE_API_KEY"` | Env var holding the Discourse API key. |
-| `api_username` | string | `"system"` | Discourse API username. |
-| `categories` | list of strings | `[]` | Category slugs to monitor. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `base_url` | 字符串 | `""` | Discourse 论坛基础 URL。 |
+| `api_key_env` | 字符串 | `"DISCOURSE_API_KEY"` | 存储 Discourse API 密钥的环境变量名称。 |
+| `api_username` | 字符串 | `"system"` | Discourse API 用户名。 |
+| `categories` | 字符串列表 | `[]` | 需要监控的分类别名。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.gitter]`
 
@@ -1017,11 +1017,11 @@ token_env = "GITTER_TOKEN"
 room_id = ""
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `token_env` | string | `"GITTER_TOKEN"` | Env var holding the Gitter auth token. |
-| `room_id` | string | `""` | Gitter room ID to listen in. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `token_env` | 字符串 | `"GITTER_TOKEN"` | 存储 Gitter 认证令牌的环境变量名称。 |
+| `room_id` | 字符串 | `""` | 监听的 Gitter 房间 ID。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.ntfy]`
 
@@ -1032,12 +1032,12 @@ topic = "my-agent-topic"
 token_env = "NTFY_TOKEN"
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `server_url` | string | `"https://ntfy.sh"` | ntfy server URL. Can be self-hosted. |
-| `topic` | string | `""` | Topic to subscribe/publish to. |
-| `token_env` | string | `"NTFY_TOKEN"` | Env var holding the auth token. Optional for public topics. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `server_url` | 字符串 | `"https://ntfy.sh"` | ntfy 服务器 URL。可以自托管。 |
+| `topic` | 字符串 | `""` | 要订阅/发布的主题。 |
+| `token_env` | 字符串 | `"NTFY_TOKEN"` | 存储认证令牌的环境变量名称。公共主题可选。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.gotify]`
 
@@ -1048,12 +1048,12 @@ app_token_env = "GOTIFY_APP_TOKEN"
 client_token_env = "GOTIFY_CLIENT_TOKEN"
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `server_url` | string | `""` | Gotify server URL. |
-| `app_token_env` | string | `"GOTIFY_APP_TOKEN"` | Env var holding the Gotify app token (for sending messages). |
-| `client_token_env` | string | `"GOTIFY_CLIENT_TOKEN"` | Env var holding the Gotify client token (for receiving messages via WebSocket). |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `server_url` | 字符串 | `""` | Gotify 服务器 URL。 |
+| `app_token_env` | 字符串 | `"GOTIFY_APP_TOKEN"` | 存储 Gotify 应用令牌（用于发送消息）的环境变量名称。 |
+| `client_token_env` | 字符串 | `"GOTIFY_CLIENT_TOKEN"` | 存储 Gotify 客户端令牌（用于通过 WebSocket 接收消息）的环境变量名称。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.webhook]`
 
@@ -1064,12 +1064,12 @@ listen_port = 8460
 # callback_url = "https://example.com/webhook"
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `secret_env` | string | `"WEBHOOK_SECRET"` | Env var holding the HMAC signing secret for verifying incoming webhooks. |
-| `listen_port` | u16 | `8460` | Port to listen for incoming webhook requests. |
-| `callback_url` | string or null | `null` | URL to POST outgoing messages to. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `secret_env` | 字符串 | `"WEBHOOK_SECRET"` | 存储 HMAC 签名密文（用于验证传入 webhook）的环境变量名称。 |
+| `listen_port` | 无符号16位整数 | `8460` | 监听传入 webhook 请求的端口。 |
+| `callback_url` | 字符串或 null | `null` | 用于 POST 发送传出消息的 URL。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 #### `[channels.linkedin]`
 
@@ -1079,17 +1079,17 @@ access_token_env = "LINKEDIN_ACCESS_TOKEN"
 organization_id = ""
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `access_token_env` | string | `"LINKEDIN_ACCESS_TOKEN"` | Env var holding the LinkedIn OAuth2 access token. |
-| `organization_id` | string | `""` | LinkedIn organization ID for messaging. |
-| `default_agent` | string or null | `null` | Agent name to route messages to. |
+| `access_token_env` | 字符串 | `"LINKEDIN_ACCESS_TOKEN"` | 存储 LinkedIn OAuth2 访问令牌的环境变量名称。 |
+| `organization_id` | 字符串 | `""` | 用于消息功能的 LinkedIn 组织 ID。 |
+| `default_agent` | 字符串或 null | `null` | 用于路由消息的代理名称。 |
 
 ---
 
 ### `[[mcp_servers]]`
 
-MCP (Model Context Protocol) server connections provide external tool integration. Each entry is a separate `[[mcp_servers]]` array element.
+MCP（模型上下文协议）服务器连接，用于提供外部工具集成。每个条目都是一个独立的 `[[mcp_servers]]` 数组元素。
 
 ```toml
 [[mcp_servers]]
@@ -1114,24 +1114,24 @@ type = "sse"
 url = "https://mcp.example.com/sse"
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `name` | string | *required* | Display name for this MCP server. Tools are namespaced as `mcp_{name}_{tool}`. |
-| `timeout_secs` | u64 | `30` | Request timeout in seconds. |
-| `env` | list of strings | `[]` | Environment variable names to pass through to the subprocess (stdio transport only). |
+| `name` | 字符串 | *必需* | 此 MCP 服务器的显示名称。工具将按 `mcp_{名称}_{工具}` 的格式进行命名空间隔离。 |
+| `timeout_secs` | 无符号64位整数 | `30` | 请求超时时间（秒）。 |
+| `env` | 字符串列表 | `[]` | 需要传递给予进程的环境变量名称列表（仅限 stdio 传输方式）。 |
 
-**Transport variants** (tagged union on `type`):
+**传输方式变体**（基于 `type` 的标签联合）：
 
-| `type` | Fields | Description |
+| `type` | 字段 | 描述 |
 |--------|--------|-------------|
-| `stdio` | `command` (string), `args` (list of strings, default `[]`) | Spawn a subprocess, communicate via JSON-RPC over stdin/stdout. |
-| `sse` | `url` (string) | Connect to an HTTP Server-Sent Events endpoint. |
+| `stdio` | `command`（字符串），`args`（字符串列表，默认 `[]`） | 启动子进程，通过 stdin/stdout 进行 JSON-RPC 通信。 |
+| `sse` | `url`（字符串） | 连接到 HTTP Server-Sent Events 端点。 |
 
 ---
 
 ### `[a2a]`
 
-Agent-to-Agent protocol configuration, enabling inter-agent communication across OpenFang instances.
+Agent-to-Agent 协议配置，用于实现 OpenFang 实例间的代理间通信。
 
 ```toml
 [a2a]
@@ -1147,24 +1147,24 @@ name = "code-reviewer"
 url = "https://reviewer.example.com/.well-known/agent.json"
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `enabled` | bool | `false` | Whether A2A protocol is enabled. |
-| `listen_path` | string | `"/a2a"` | URL path prefix for A2A endpoints. |
-| `external_agents` | list of objects | `[]` | External A2A agents to discover and interact with. |
+| `enabled` | 布尔值 | `false` | 是否启用 A2A 协议。 |
+| `listen_path` | 字符串 | `"/a2a"` | A2A 端点的 URL 路径前缀。 |
+| `external_agents` | 对象列表 | `[]` | 要发现并与之交互的外部 A2A 代理。 |
 
-**`external_agents` entries:**
+**`external_agents` 条目字段：**
 
-| Field | Type | Description |
+| 字段 | 类型 | 描述 |
 |-------|------|-------------|
-| `name` | string | Display name for the external agent. |
-| `url` | string | Agent card endpoint URL (typically `/.well-known/agent.json`). |
+| `name` | 字符串 | 外部代理的显示名称。 |
+| `url` | 字符串 | 代理卡片端点 URL（通常是 `/.well-known/agent.json`）。 |
 
 ---
 
 ### `[[fallback_providers]]`
 
-Fallback provider chain. When the primary LLM provider (`[default_model]`) fails, these are tried in order.
+备用提供商链。当主要 LLM 提供商（`[default_model]`）失败时，会按顺序尝试这些备用提供商。
 
 ```toml
 [[fallback_providers]]
@@ -1179,18 +1179,18 @@ model = "llama-3.3-70b-versatile"
 api_key_env = "GROQ_API_KEY"
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `provider` | string | `""` | Provider name (e.g., `"ollama"`, `"groq"`, `"openai"`). |
-| `model` | string | `""` | Model identifier for this provider. |
-| `api_key_env` | string | `""` | Env var name for the API key. Empty for local providers (ollama, vllm, lmstudio). |
-| `base_url` | string or null | `null` | Base URL override. Uses catalog default if null. |
+| `provider` | 字符串 | `""` | 提供商名称（例如 `"ollama"`、`"groq"`、`"openai"`）。 |
+| `model` | 字符串 | `""` | 此提供商的模型标识符。 |
+| `api_key_env` | 字符串 | `""` | 存储 API 密钥的环境变量名称。对于本地提供商（ollama、vllm、lmstudio）可留空。 |
+| `base_url` | 字符串或 null | `null` | 基础 URL 覆盖。如果为 null，则使用目录中的默认值。 |
 
 ---
 
 ### `[[users]]`
 
-RBAC multi-user configuration. Users can be assigned roles and bound to channel platform identities.
+RBAC 多用户配置。可以为用户分配角色，并将其绑定到不同渠道的平台身份。
 
 ```toml
 [[users]]
@@ -1204,32 +1204,32 @@ discord = "987654321"
 slack = "U0ABCDEFG"
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `name` | string | *required* | User display name. |
-| `role` | string | `"user"` | User role in the RBAC hierarchy. |
-| `channel_bindings` | map of string to string | `{}` | Maps channel platform names to platform-specific user IDs, binding this user identity across channels. |
-| `api_key_hash` | string or null | `null` | SHA256 hash of the user's personal API key for authenticated API access. |
+| `name` | 字符串 | *必需* | 用户显示名称。 |
+| `role` | 字符串 | `"user"` | 用户在 RBAC 层级中的角色。 |
+| `channel_bindings` | 字符串到字符串的映射 | `{}` | 将渠道平台名称映射到平台特定的用户 ID，用于跨渠道绑定此用户身份。 |
+| `api_key_hash` | 字符串或 null | `null` | 用户个人 API 密钥的 SHA256 哈希值，用于认证的 API 访问。 |
 
-**Role hierarchy** (highest to lowest privilege):
+**角色层级**（权限从高到低）：
 
-| Role | Description |
+| 角色 | 描述 |
 |------|-------------|
-| `owner` | Full administrative access. Can manage all agents, users, and configuration. |
-| `admin` | Can manage agents and most settings. Cannot modify owner accounts. |
-| `user` | Can interact with agents. Limited management capabilities. |
-| `viewer` | Read-only access. Can view agent responses but cannot send messages. |
+| `owner` | 完全管理权限。可以管理所有代理、用户和配置。 |
+| `admin` | 可以管理代理和大多数设置。无法修改所有者账户。 |
+| `user` | 可以与代理交互。管理能力有限。 |
+| `viewer` | 只读访问权限。可以查看代理响应，但无法发送消息。 |
 
 ---
 
-### Channel Overrides
+### 渠道覆盖配置
 
-Every channel adapter supports an `[channels.<name>.overrides]` sub-table that customizes agent behavior per-channel.
+每个渠道适配器都支持一个 `[channels.<名称>.overrides]` 子表，用于自定义每个渠道的代理行为。
 
 ```toml
 [channels.telegram.overrides]
 model = "claude-haiku-4-5-20251001"
-system_prompt = "You are a concise Telegram assistant."
+system_prompt = "你是一个简洁的 Telegram 助手。"
 dm_policy = "respond"
 group_policy = "mention_only"
 rate_limit_per_user = 10
@@ -1238,144 +1238,144 @@ output_format = "telegram_html"
 usage_footer = "tokens"
 ```
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `model` | string or null | `null` | Model override for this channel. Uses the agent's default model when null. |
-| `system_prompt` | string or null | `null` | System prompt override for this channel. |
-| `dm_policy` | string | `"respond"` | How the bot handles direct messages. See below. |
-| `group_policy` | string | `"mention_only"` | How the bot handles group messages. See below. |
-| `rate_limit_per_user` | u32 | `0` | Maximum messages per user per minute. `0` = unlimited. |
-| `threading` | bool | `false` | Enable thread replies (where supported by the platform). |
-| `output_format` | string or null | `null` | Override output formatting. See below. |
-| `usage_footer` | string or null | `null` | Override usage footer mode for this channel. Values: `off`, `tokens`, `cost`, `full`. |
+| `model` | 字符串或 null | `null` | 此渠道的模型覆盖。为 null 时使用代理的默认模型。 |
+| `system_prompt` | 字符串或 null | `null` | 此渠道的系统提示词覆盖。 |
+| `dm_policy` | 字符串 | `"respond"` | 机器人处理私信的策略，详见下表。 |
+| `group_policy` | 字符串 | `"mention_only"` | 机器人处理群组消息的策略，详见下表。 |
+| `rate_limit_per_user` | 无符号32位整数 | `0` | 每个用户每分钟的最大消息数。`0` = 无限制。 |
+| `threading` | 布尔值 | `false` | 是否启用线程回复（在平台支持的情况下）。 |
+| `output_format` | 字符串或 null | `null` | 覆盖输出格式，详见下表。 |
+| `usage_footer` | 字符串或 null | `null` | 为此渠道覆盖用量页脚模式。可选值：`off`、`tokens`、`cost`、`full`。 |
 
-**`dm_policy` values:**
+**`dm_policy` 可选值：**
 
-| Value | Description |
+| 值 | 描述 |
 |-------|-------------|
-| `respond` | Respond to all direct messages (default). |
-| `allowed_only` | Only respond to DMs from users in the allowed list. |
-| `ignore` | Ignore all direct messages. |
+| `respond` | 回复所有私信（默认）。 |
+| `allowed_only` | 仅回复允许列表中的用户的私信。 |
+| `ignore` | 忽略所有私信。 |
 
-**`group_policy` values:**
+**`group_policy` 可选值：**
 
-| Value | Description |
+| 值 | 描述 |
 |-------|-------------|
-| `all` | Respond to all messages in group chats. |
-| `mention_only` | Only respond when the bot is @mentioned (default). |
-| `commands_only` | Only respond to slash commands. |
-| `ignore` | Ignore all group messages. |
+| `all` | 回复群聊中的所有消息。 |
+| `mention_only` | 仅在机器人被 @提及 时回复（默认）。 |
+| `commands_only` | 仅回复以斜杠开头的命令消息。 |
+| `ignore` | 忽略所有群组消息。 |
 
-**`output_format` values:**
+**`output_format` 可选值：**
 
-| Value | Description |
+| 值 | 描述 |
 |-------|-------------|
-| `markdown` | Standard Markdown (default). |
-| `telegram_html` | Telegram HTML subset (`<b>`, `<i>`, `<code>`, etc.). |
-| `slack_mrkdwn` | Slack mrkdwn format (`*bold*`, `_italic_`, `` `code` ``). |
-| `plain_text` | No formatting markup. |
+| `markdown` | 标准 Markdown 格式（默认）。 |
+| `telegram_html` | Telegram HTML 子集（`<b>`、`<i>`、`<code>` 等）。 |
+| `slack_mrkdwn` | Slack mrkdwn 格式（`*粗体*`、`_斜体_`、`` `代码` ``）。 |
+| `plain_text` | 无格式标记的纯文本。 |
 
 ---
 
-## Environment Variables
+## 环境变量
 
-Complete table of all environment variables referenced by the configuration. None of these are read by the config file itself -- they are read at runtime by the kernel and channel adapters.
+配置文件中引用的所有环境变量的完整表格。这些变量并非由配置文件本身读取——它们是在运行时由内核和渠道适配器读取的。
 
-### LLM Provider Keys
+### LLM 提供商密钥
 
-| Variable | Used By | Description |
+| 变量名 | 使用方 | 描述 |
 |----------|---------|-------------|
-| `ANTHROPIC_API_KEY` | `[default_model]` | Anthropic API key (Claude models). |
-| `GEMINI_API_KEY` | Gemini driver | Google Gemini API key. Alias: `GOOGLE_API_KEY`. |
-| `OPENAI_API_KEY` | OpenAI-compat driver | OpenAI API key. |
-| `GROQ_API_KEY` | Groq provider | Groq API key (fast Llama inference). |
-| `DEEPSEEK_API_KEY` | DeepSeek provider | DeepSeek API key. |
-| `PERPLEXITY_API_KEY` | Perplexity provider / web search | Perplexity API key. |
-| `OPENROUTER_API_KEY` | OpenRouter provider | OpenRouter API key. |
-| `TOGETHER_API_KEY` | Together AI provider | Together AI API key. |
-| `MISTRAL_API_KEY` | Mistral provider | Mistral AI API key. |
-| `FIREWORKS_API_KEY` | Fireworks provider | Fireworks AI API key. |
-| `COHERE_API_KEY` | Cohere provider | Cohere API key. |
-| `AI21_API_KEY` | AI21 provider | AI21 Labs API key. |
-| `CEREBRAS_API_KEY` | Cerebras provider | Cerebras API key. |
-| `SAMBANOVA_API_KEY` | SambaNova provider | SambaNova API key. |
-| `HUGGINGFACE_API_KEY` | Hugging Face provider | Hugging Face Inference API key. |
-| `XAI_API_KEY` | xAI provider | xAI (Grok) API key. |
-| `REPLICATE_API_KEY` | Replicate provider | Replicate API key. |
+| `ANTHROPIC_API_KEY` | `[default_model]` | Anthropic API 密钥（Claude 模型）。 |
+| `GEMINI_API_KEY` | Gemini 驱动 | Google Gemini API 密钥。别名：`GOOGLE_API_KEY`。 |
+| `OPENAI_API_KEY` | OpenAI 兼容驱动 | OpenAI API 密钥。 |
+| `GROQ_API_KEY` | Groq 提供商 | Groq API 密钥（快速 Llama 推理）。 |
+| `DEEPSEEK_API_KEY` | DeepSeek 提供商 | DeepSeek API 密钥。 |
+| `PERPLEXITY_API_KEY` | Perplexity 提供商 / 网络搜索 | Perplexity API 密钥。 |
+| `OPENROUTER_API_KEY` | OpenRouter 提供商 | OpenRouter API 密钥。 |
+| `TOGETHER_API_KEY` | Together AI 提供商 | Together AI API 密钥。 |
+| `MISTRAL_API_KEY` | Mistral 提供商 | Mistral AI API 密钥。 |
+| `FIREWORKS_API_KEY` | Fireworks 提供商 | Fireworks AI API 密钥。 |
+| `COHERE_API_KEY` | Cohere 提供商 | Cohere API 密钥。 |
+| `AI21_API_KEY` | AI21 提供商 | AI21 Labs API 密钥。 |
+| `CEREBRAS_API_KEY` | Cerebras 提供商 | Cerebras API 密钥。 |
+| `SAMBANOVA_API_KEY` | SambaNova 提供商 | SambaNova API 密钥。 |
+| `HUGGINGFACE_API_KEY` | Hugging Face 提供商 | Hugging Face Inference API 密钥。 |
+| `XAI_API_KEY` | xAI 提供商 | xAI（Grok）API 密钥。 |
+| `REPLICATE_API_KEY` | Replicate 提供商 | Replicate API 密钥。 |
 
-### Web Search Keys
+### 网络搜索密钥
 
-| Variable | Used By | Description |
+| 变量名 | 使用方 | 描述 |
 |----------|---------|-------------|
-| `BRAVE_API_KEY` | `[web.brave]` | Brave Search API key. |
-| `TAVILY_API_KEY` | `[web.tavily]` | Tavily Search API key. |
-| `PERPLEXITY_API_KEY` | `[web.perplexity]` | Perplexity Search API key (shared with LLM provider). |
+| `BRAVE_API_KEY` | `[web.brave]` | Brave Search API 密钥。 |
+| `TAVILY_API_KEY` | `[web.tavily]` | Tavily Search API 密钥。 |
+| `PERPLEXITY_API_KEY` | `[web.perplexity]` | Perplexity Search API 密钥（与 LLM 提供商共享）。 |
 
-### Channel Tokens
+### 渠道令牌
 
-| Variable | Channel | Description |
+| 变量名 | 渠道 | 描述 |
 |----------|---------|-------------|
-| `TELEGRAM_BOT_TOKEN` | Telegram | Bot API token from @BotFather. |
-| `DISCORD_BOT_TOKEN` | Discord | Discord bot token. |
-| `SLACK_APP_TOKEN` | Slack | Slack app-level token (`xapp-`) for Socket Mode. |
-| `SLACK_BOT_TOKEN` | Slack | Slack bot token (`xoxb-`) for REST API. |
-| `WHATSAPP_ACCESS_TOKEN` | WhatsApp | WhatsApp Cloud API access token. |
-| `WHATSAPP_VERIFY_TOKEN` | WhatsApp | Webhook verification token. |
-| `MATRIX_ACCESS_TOKEN` | Matrix | Matrix homeserver access token. |
-| `EMAIL_PASSWORD` | Email | Email account password or app password. |
-| `TEAMS_APP_PASSWORD` | Teams | Azure Bot Framework app password. |
-| `MATTERMOST_TOKEN` | Mattermost | Mattermost bot token. |
-| `TWITCH_OAUTH_TOKEN` | Twitch | Twitch OAuth token. |
-| `ROCKETCHAT_TOKEN` | Rocket.Chat | Rocket.Chat auth token. |
-| `ZULIP_API_KEY` | Zulip | Zulip bot API key. |
-| `XMPP_PASSWORD` | XMPP | XMPP account password. |
-| `GOOGLE_CHAT_SERVICE_ACCOUNT` | Google Chat | Service account JSON key. |
-| `LINE_CHANNEL_SECRET` | LINE | LINE channel secret. |
-| `LINE_CHANNEL_ACCESS_TOKEN` | LINE | LINE channel access token. |
-| `VIBER_AUTH_TOKEN` | Viber | Viber Bot auth token. |
-| `MESSENGER_PAGE_TOKEN` | Messenger | Facebook page access token. |
-| `MESSENGER_VERIFY_TOKEN` | Messenger | Webhook verification token. |
-| `REDDIT_CLIENT_SECRET` | Reddit | Reddit app client secret. |
-| `REDDIT_PASSWORD` | Reddit | Reddit bot account password. |
-| `MASTODON_ACCESS_TOKEN` | Mastodon | Mastodon access token. |
-| `BLUESKY_APP_PASSWORD` | Bluesky | Bluesky app password. |
-| `FEISHU_APP_SECRET` | Feishu | Feishu/Lark app secret. |
-| `REVOLT_BOT_TOKEN` | Revolt | Revolt bot token. |
-| `NEXTCLOUD_TOKEN` | Nextcloud | Nextcloud Talk auth token. |
-| `GUILDED_BOT_TOKEN` | Guilded | Guilded bot token. |
-| `KEYBASE_PAPERKEY` | Keybase | Keybase paper key. |
-| `THREEMA_SECRET` | Threema | Threema Gateway API secret. |
-| `NOSTR_PRIVATE_KEY` | Nostr | Nostr private key (nsec or hex). |
-| `WEBEX_BOT_TOKEN` | Webex | Webex bot token. |
-| `PUMBLE_BOT_TOKEN` | Pumble | Pumble bot token. |
-| `FLOCK_BOT_TOKEN` | Flock | Flock bot token. |
-| `TWIST_TOKEN` | Twist | Twist API token. |
-| `MUMBLE_PASSWORD` | Mumble | Mumble server password. |
-| `DINGTALK_ACCESS_TOKEN` | DingTalk | DingTalk webhook access token. |
-| `DINGTALK_SECRET` | DingTalk | DingTalk signing secret. |
-| `DISCOURSE_API_KEY` | Discourse | Discourse API key. |
-| `GITTER_TOKEN` | Gitter | Gitter auth token. |
-| `NTFY_TOKEN` | ntfy | ntfy auth token (optional for public topics). |
-| `GOTIFY_APP_TOKEN` | Gotify | Gotify app token (sending). |
-| `GOTIFY_CLIENT_TOKEN` | Gotify | Gotify client token (receiving). |
-| `WEBHOOK_SECRET` | Webhook | HMAC signing secret for webhook verification. |
-| `LINKEDIN_ACCESS_TOKEN` | LinkedIn | LinkedIn OAuth2 access token. |
+| `TELEGRAM_BOT_TOKEN` | Telegram | 来自 @BotFather 的机器人 API 令牌。 |
+| `DISCORD_BOT_TOKEN` | Discord | Discord 机器人令牌。 |
+| `SLACK_APP_TOKEN` | Slack | Slack Socket 模式的应用级令牌（`xapp-`）。 |
+| `SLACK_BOT_TOKEN` | Slack | Slack REST API 的机器人令牌（`xoxb-`）。 |
+| `WHATSAPP_ACCESS_TOKEN` | WhatsApp | WhatsApp Cloud API 访问令牌。 |
+| `WHATSAPP_VERIFY_TOKEN` | WhatsApp | Webhook 验证令牌。 |
+| `MATRIX_ACCESS_TOKEN` | Matrix | Matrix 家庭服务器访问令牌。 |
+| `EMAIL_PASSWORD` | Email | 邮箱账户密码或应用专用密码。 |
+| `TEAMS_APP_PASSWORD` | Teams | Azure Bot Framework 应用密码。 |
+| `MATTERMOST_TOKEN` | Mattermost | Mattermost 机器人令牌。 |
+| `TWITCH_OAUTH_TOKEN` | Twitch | Twitch OAuth 令牌。 |
+| `ROCKETCHAT_TOKEN` | Rocket.Chat | Rocket.Chat 认证令牌。 |
+| `ZULIP_API_KEY` | Zulip | Zulip 机器人 API 密钥。 |
+| `XMPP_PASSWORD` | XMPP | XMPP 账户密码。 |
+| `GOOGLE_CHAT_SERVICE_ACCOUNT` | Google Chat | 服务账号 JSON 密钥。 |
+| `LINE_CHANNEL_SECRET` | LINE | LINE 渠道密文。 |
+| `LINE_CHANNEL_ACCESS_TOKEN` | LINE | LINE 渠道访问令牌。 |
+| `VIBER_AUTH_TOKEN` | Viber | Viber 机器人认证令牌。 |
+| `MESSENGER_PAGE_TOKEN` | Messenger | Facebook 主页访问令牌。 |
+| `MESSENGER_VERIFY_TOKEN` | Messenger | Webhook 验证令牌。 |
+| `REDDIT_CLIENT_SECRET` | Reddit | Reddit 应用客户端密文。 |
+| `REDDIT_PASSWORD` | Reddit | Reddit 机器人账户密码。 |
+| `MASTODON_ACCESS_TOKEN` | Mastodon | Mastodon 访问令牌。 |
+| `BLUESKY_APP_PASSWORD` | Bluesky | Bluesky 应用密码。 |
+| `FEISHU_APP_SECRET` | Feishu | 飞书/Lark 应用密文。 |
+| `REVOLT_BOT_TOKEN` | Revolt | Revolt 机器人令牌。 |
+| `NEXTCLOUD_TOKEN` | Nextcloud | Nextcloud Talk 认证令牌。 |
+| `GUILDED_BOT_TOKEN` | Guilded | Guilded 机器人令牌。 |
+| `KEYBASE_PAPERKEY` | Keybase | Keybase 纸质密钥。 |
+| `THREEMA_SECRET` | Threema | Threema Gateway API 密文。 |
+| `NOSTR_PRIVATE_KEY` | Nostr | Nostr 私钥（nsec 或十六进制格式）。 |
+| `WEBEX_BOT_TOKEN` | Webex | Webex 机器人令牌。 |
+| `PUMBLE_BOT_TOKEN` | Pumble | Pumble 机器人令牌。 |
+| `FLOCK_BOT_TOKEN` | Flock | Flock 机器人令牌。 |
+| `TWIST_TOKEN` | Twist | Twist API 令牌。 |
+| `MUMBLE_PASSWORD` | Mumble | Mumble 服务器密码。 |
+| `DINGTALK_ACCESS_TOKEN` | DingTalk | 钉钉 webhook 访问令牌。 |
+| `DINGTALK_SECRET` | DingTalk | 钉钉签名密文。 |
+| `DISCOURSE_API_KEY` | Discourse | Discourse API 密钥。 |
+| `GITTER_TOKEN` | Gitter | Gitter 认证令牌。 |
+| `NTFY_TOKEN` | ntfy | ntfy 认证令牌（公共主题可选）。 |
+| `GOTIFY_APP_TOKEN` | Gotify | Gotify 应用令牌（发送）。 |
+| `GOTIFY_CLIENT_TOKEN` | Gotify | Gotify 客户端令牌（接收）。 |
+| `WEBHOOK_SECRET` | Webhook | 用于 webhook 验证的 HMAC 签名密文。 |
+| `LINKEDIN_ACCESS_TOKEN` | LinkedIn | LinkedIn OAuth2 访问令牌。 |
 
 ---
 
-## Validation
+## 验证规则
 
-`KernelConfig::validate()` runs at boot time and returns a list of **warnings** (non-fatal). The kernel still starts, but logs each warning.
+`KernelConfig::validate()` 在启动时运行，并返回一个**警告**列表（非致命）。内核仍会启动，但会记录每条警告。
 
-### What is validated
+### 验证内容
 
-For every **enabled channel** (i.e., its config section is present in the TOML), the validator checks that the corresponding environment variable(s) are set and non-empty:
+对于每个**已启用的渠道**（即其配置部分存在于 TOML 文件中），验证器会检查相应的环境变量是否已设置且非空：
 
-| Channel | Env vars checked |
+| 渠道 | 检查的环境变量 |
 |---------|-----------------|
 | Telegram | `bot_token_env` |
 | Discord | `bot_token_env` |
-| Slack | `app_token_env`, `bot_token_env` (both checked) |
+| Slack | `app_token_env`、`bot_token_env`（两者均检查） |
 | WhatsApp | `access_token_env` |
 | Matrix | `access_token_env` |
 | Email | `password_env` |
@@ -1407,74 +1407,74 @@ For every **enabled channel** (i.e., its config section is present in the TOML),
 | DingTalk | `access_token_env` |
 | Discourse | `api_key_env` |
 | Gitter | `token_env` |
-| ntfy | `token_env` (only if `token_env` is non-empty; public topics are OK without auth) |
+| ntfy | `token_env`（仅在 `token_env` 非空时检查；公共主题无需认证） |
 | Gotify | `app_token_env` |
 | Webhook | `secret_env` |
 | LinkedIn | `access_token_env` |
 
-For **web search providers**, the validator checks:
+对于**网络搜索提供商**，验证器会检查：
 
-| Provider | Env var checked |
+| 提供商 | 检查的环境变量 |
 |----------|----------------|
 | `brave` | `web.brave.api_key_env` |
 | `tavily` | `web.tavily.api_key_env` |
 | `perplexity` | `web.perplexity.api_key_env` |
-| `duckduckgo` | (no check -- no API key needed) |
-| `auto` | (no check -- cascading fallback handles missing keys) |
+| `duckduckgo` | （不检查——无需 API 密钥） |
+| `auto` | （不检查——级联回退会处理缺失密钥的情况） |
 
-### What is NOT validated
+### 不验证的内容
 
-- The `api_key_env` in `[default_model]` is not checked by `validate()`. Missing LLM keys cause errors at runtime when the driver is first used.
-- The `shared_secret` in `[network]` is not validated against `network_enabled`. If networking is enabled with an empty secret, authentication will fail at connection time.
-- MCP server configurations are not validated at config load time. Connection errors surface during the background MCP connect phase.
-- Agent manifests have their own separate validation.
+- `[default_model]` 中的 `api_key_env` 不会被 `validate()` 检查。缺失 LLM 密钥会在首次使用相应驱动时导致运行时错误。
+- `[network]` 中的 `shared_secret` 不会与 `network_enabled` 进行关联验证。如果启用了网络但密钥为空，认证将在连接时失败。
+- MCP 服务器配置在加载配置时不会验证。连接错误会在后台 MCP 连接阶段暴露。
+- 代理清单有其独立的验证流程。
 
 ---
 
-## Related Configuration
+## 相关配置
 
-Some subsystems have their own configuration that is not part of `config.toml` but is worth noting:
+某些子系统有自己的配置，虽然不属于 `config.toml` 的一部分，但也值得注意：
 
-### Session Compaction (runtime)
+### 会话压缩（运行时）
 
-Configured internally via `CompactionConfig` (not currently exposed in `config.toml`):
+通过 `CompactionConfig` 在内部配置（目前未在 `config.toml` 中暴露）：
 
-| Field | Default | Description |
+| 字段 | 默认值 | 描述 |
 |-------|---------|-------------|
-| `threshold` | `80` | Compact when session message count exceeds this. |
-| `keep_recent` | `20` | Number of recent messages preserved verbatim after compaction. |
-| `max_summary_tokens` | `1024` | Maximum tokens for the LLM summary of compacted messages. |
+| `threshold` | `80` | 当会话消息数超过此值时触发压缩。 |
+| `keep_recent` | `20` | 压缩后保留的最近消息数量（原文）。 |
+| `max_summary_tokens` | `1024` | 压缩消息的 LLM 摘要最大令牌数。 |
 
-### WASM Sandbox (runtime)
+### WASM 沙箱（运行时）
 
-Configured internally via `SandboxConfig` (not currently exposed in `config.toml`):
+通过 `SandboxConfig` 在内部配置（目前未在 `config.toml` 中暴露）：
 
-| Field | Default | Description |
+| 字段 | 默认值 | 描述 |
 |-------|---------|-------------|
-| `fuel_limit` | `1000000` | Maximum CPU instruction budget. `0` = unlimited. |
-| `max_memory_bytes` | `16777216` (16 MB) | Maximum WASM linear memory. |
-| `timeout_secs` | `null` (30s fallback) | Wall-clock timeout for epoch-based interruption. |
+| `fuel_limit` | `1000000` | 最大 CPU 指令预算。`0` = 无限制。 |
+| `max_memory_bytes` | `16777216` (16 MB) | 最大 WASM 线性内存。 |
+| `timeout_secs` | `null`（30 秒备选） | 基于周期的中断的挂钟超时时间。 |
 
-### Model Routing (per-agent manifest)
+### 模型路由（每个代理清单）
 
-Configured in agent manifests via `ModelRoutingConfig`:
+在代理清单中通过 `ModelRoutingConfig` 配置：
 
-| Field | Default | Description |
+| 字段 | 默认值 | 描述 |
 |-------|---------|-------------|
-| `simple_model` | `"claude-haiku-4-5-20251001"` | Model for simple queries. |
-| `medium_model` | `"claude-sonnet-4-20250514"` | Model for medium-complexity queries. |
-| `complex_model` | `"claude-sonnet-4-20250514"` | Model for complex queries. |
-| `simple_threshold` | `100` | Token count below which a query is classified as simple. |
-| `complex_threshold` | `500` | Token count above which a query is classified as complex. |
+| `simple_model` | `"claude-haiku-4-5-20251001"` | 用于简单查询的模型。 |
+| `medium_model` | `"claude-sonnet-4-20250514"` | 用于中等复杂度查询的模型。 |
+| `complex_model` | `"claude-sonnet-4-20250514"` | 用于复杂查询的模型。 |
+| `simple_threshold` | `100` | 查询被归类为简单的令牌数阈值（低于此值）。 |
+| `complex_threshold` | `500` | 查询被归类为复杂的令牌数阈值（高于此值）。 |
 
-### Autonomous Guardrails (per-agent manifest)
+### 自主运行护栏（每个代理清单）
 
-Configured in agent manifests via `AutonomousConfig`:
+在代理清单中通过 `AutonomousConfig` 配置：
 
-| Field | Default | Description |
+| 字段 | 默认值 | 描述 |
 |-------|---------|-------------|
-| `quiet_hours` | `null` | Cron expression for quiet hours (agent pauses during this window). |
-| `max_iterations` | `50` | Maximum tool-use iterations per invocation. |
-| `max_restarts` | `10` | Maximum automatic restarts before permanent stop. |
-| `heartbeat_interval_secs` | `30` | Seconds between heartbeat health checks. |
-| `heartbeat_channel` | `null` | Channel to send heartbeat status to (e.g., `"telegram"`). |
+| `quiet_hours` | `null` | 静默时段的 Cron 表达式（在此窗口内代理暂停运行）。 |
+| `max_iterations` | `50` | 每次调用的最大工具使用迭代次数。 |
+| `max_restarts` | `10` | 永久停止前的最大自动重启次数。 |
+| `heartbeat_interval_secs` | `30` | 心跳健康检查的间隔秒数。 |
+| `heartbeat_channel` | `null` | 发送心跳状态的目标渠道（例如 `"telegram"`）。 |

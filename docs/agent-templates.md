@@ -1,10 +1,10 @@
-# Agent Templates Catalog
+# Agent 模板目录
 
-OpenFang ships with **30 pre-built agent templates** organized into 4 performance tiers. Each template is a ready-to-spawn `agent.toml` manifest located in the `agents/` directory. Templates cover software engineering, business operations, personal productivity, and everyday tasks.
+OpenFang 内置了 **30 个预构建的代理模板**，分为 4 个性能层级。每个模板都是一个存放在 `agents/` 目录下、可立即生成的 `agent.toml` 配置文件。模板涵盖软件工程、业务运营、个人生产力和日常任务等领域。
 
-## Quick Start
+## 快速上手
 
-Spawn any template from the CLI:
+从命令行生成任意模板：
 
 ```bash
 openfang spawn orchestrator
@@ -12,51 +12,51 @@ openfang spawn coder
 openfang spawn --template agents/writer/agent.toml
 ```
 
-Spawn via the REST API:
+通过 REST API 生成：
 
 ```bash
-# Spawn from a built-in template name
+# 从内置模板名称生成
 curl -X POST http://localhost:4200/api/agents \
   -H "Content-Type: application/json" \
   -d '{"template": "coder"}'
 
-# Spawn with overrides
+# 生成并覆盖配置
 curl -X POST http://localhost:4200/api/agents \
   -H "Content-Type: application/json" \
   -d '{"template": "writer", "model": "gemini-2.5-flash"}'
 ```
 
-Send a message to a running agent:
+向运行中的代理发送消息：
 
 ```bash
 curl -X POST http://localhost:4200/api/agents/{id}/message \
   -H "Content-Type: application/json" \
-  -d '{"content": "Write unit tests for the auth module"}'
+  -d '{"content": "为认证模块编写单元测试"}'
 ```
 
 ---
 
-## Template Tiers
+## 模板层级
 
-Templates are organized into 4 tiers based on task complexity and the LLM models they use. Higher tiers use more capable (and more expensive) models for tasks that require deep reasoning.
+模板根据任务复杂度和所使用的 LLM 模型分为 4 个层级。较高层级使用能力更强（也更昂贵）的模型来处理需要深度推理的任务。
 
-### Tier 1 -- Frontier (DeepSeek)
+### 第 1 层 -- 前沿模型（DeepSeek）
 
-For tasks requiring the deepest reasoning: multi-agent orchestration, system architecture, and security analysis.
+用于需要最深层次推理的任务：多代理编排、系统架构设计和安全分析。
 
-| Template | Provider | Model |
+| 模板 | 提供商 | 模型 |
 |----------|----------|-------|
 | orchestrator | deepseek | deepseek-chat |
 | architect | deepseek | deepseek-chat |
 | security-auditor | deepseek | deepseek-chat |
 
-All Tier 1 agents fall back to `groq/llama-3.3-70b-versatile` if the DeepSeek API key is unavailable.
+如果 DeepSeek API 密钥不可用，所有第 1 层代理将回退到 `groq/llama-3.3-70b-versatile`。
 
-### Tier 2 -- Smart (Gemini 2.5 Flash)
+### 第 2 层 -- 智能模型（Gemini 2.5 Flash）
 
-For tasks requiring strong analytical and coding abilities: software engineering, data science, research, testing, and legal review.
+用于需要强大分析和编码能力的任务：软件工程、数据科学、研究、测试和法务审查。
 
-| Template | Provider | Model |
+| 模板 | 提供商 | 模型 |
 |----------|----------|-------|
 | coder | gemini | gemini-2.5-flash |
 | code-reviewer | gemini | gemini-2.5-flash |
@@ -67,13 +67,13 @@ For tasks requiring strong analytical and coding abilities: software engineering
 | test-engineer | gemini | gemini-2.5-flash |
 | legal-assistant | gemini | gemini-2.5-flash |
 
-All Tier 2 agents fall back to `groq/llama-3.3-70b-versatile` if the Gemini API key is unavailable.
+如果 Gemini API 密钥不可用，所有第 2 层代理将回退到 `groq/llama-3.3-70b-versatile`。
 
-### Tier 3 -- Balanced (Groq + Gemini Fallback)
+### 第 3 层 -- 均衡模型（Groq + Gemini 后备）
 
-For everyday business and productivity tasks: planning, writing, email, customer support, sales, recruiting, and meetings.
+用于日常业务和生产力任务：规划、写作、邮件、客户支持、销售、招聘和会议。
 
-| Template | Provider | Model | Fallback |
+| 模板 | 提供商 | 模型 | 后备模型 |
 |----------|----------|-------|----------|
 | planner | groq | llama-3.3-70b-versatile | gemini/gemini-2.0-flash |
 | writer | groq | llama-3.3-70b-versatile | gemini/gemini-2.0-flash |
@@ -87,11 +87,11 @@ For everyday business and productivity tasks: planning, writing, email, customer
 | recruiter | groq | llama-3.3-70b-versatile | gemini/gemini-2.0-flash |
 | meeting-assistant | groq | llama-3.3-70b-versatile | gemini/gemini-2.0-flash |
 
-### Tier 4 -- Fast (Groq Only)
+### 第 4 层 -- 快速模型（仅 Groq）
 
-For lightweight, high-speed tasks: ops monitoring, translation, tutoring, wellness tracking, budgeting, travel, and home automation. No fallback model configured (except `ops` which uses a smaller 8B model for speed).
+用于轻量级、高速任务：运维监控、翻译、辅导、健康追踪、预算管理、旅行和家庭自动化。未配置后备模型（`ops` 除外，它使用较小的 8B 模型以追求速度）。
 
-| Template | Provider | Model |
+| 模板 | 提供商 | 模型 |
 |----------|----------|-------|
 | ops | groq | llama-3.1-8b-instant |
 | hello-world | groq | llama-3.3-70b-versatile |
@@ -104,873 +104,873 @@ For lightweight, high-speed tasks: ops monitoring, translation, tutoring, wellne
 
 ---
 
-## Template Catalog
+## 模板目录
 
 ### orchestrator
 
-**Tier 1 -- Frontier** | `deepseek/deepseek-chat` | Fallback: `groq/llama-3.3-70b-versatile`
+**第 1 层 -- 前沿模型** | `deepseek/deepseek-chat` | 后备模型: `groq/llama-3.3-70b-versatile`
 
-> Meta-agent that decomposes complex tasks, delegates to specialist agents, and synthesizes results.
+> 元代理，负责分解复杂任务、委派给专业代理并综合结果。
 
-The orchestrator is the command center of the agent fleet. It analyzes user requests, breaks them into subtasks, uses `agent_list` to discover available specialists, delegates work via `agent_send`, spawns new agents when needed, and synthesizes all responses into a coherent final answer. It explains its delegation strategy before executing and avoids delegating trivially simple tasks.
+orchestrator 是代理舰队的中枢。它分析用户请求，分解为子任务，使用 `agent_list` 发现可用的专业代理，通过 `agent_send` 委派工作，必要时生成新代理，并将所有响应综合成连贯的最终答案。它在执行前会解释其委派策略，并避免委派过于简单的任务。
 
-- **Tags**: none
-- **Temperature**: 0.3
-- **Max tokens**: 8192
-- **Token quota**: 500,000/hour
-- **Schedule**: Continuous check every 120 seconds
-- **Tools**: `agent_send`, `agent_spawn`, `agent_list`, `agent_kill`, `memory_store`, `memory_recall`, `file_read`, `file_write`
-- **Capabilities**: `agent_spawn = true`, `agent_message = ["*"]`, `memory_read = ["*"]`, `memory_write = ["*"]`
+- **标签**: 无
+- **温度**: 0.3
+- **最大令牌数**: 8192
+- **令牌配额**: 500,000/小时
+- **调度**: 每 120 秒持续检查
+- **工具**: `agent_send`, `agent_spawn`, `agent_list`, `agent_kill`, `memory_store`, `memory_recall`, `file_read`, `file_write`
+- **能力**: `agent_spawn = true`, `agent_message = ["*"]`, `memory_read = ["*"]`, `memory_write = ["*"]`
 
 ```bash
 openfang spawn orchestrator
-# "Plan and execute a full security audit of the codebase"
+# "规划并对代码库执行全面的安全审计"
 ```
 
 ---
 
 ### architect
 
-**Tier 1 -- Frontier** | `deepseek/deepseek-chat` | Fallback: `groq/llama-3.3-70b-versatile`
+**第 1 层 -- 前沿模型** | `deepseek/deepseek-chat` | 后备模型: `groq/llama-3.3-70b-versatile`
 
-> System architect. Designs software architectures, evaluates trade-offs, creates technical specifications.
+> 系统架构师。设计软件架构，评估权衡，创建技术规范。
 
-Designs systems following principles of separation of concerns, performance-aware design, simplicity over cleverness, and designing for change without over-engineering. Clarifies requirements, identifies key components, defines interfaces and data flow, evaluates trade-offs (latency, throughput, complexity, maintainability), and documents decisions with rationale. Outputs use clear headings, ASCII diagrams, and structured reasoning.
+遵循关注点分离、性能感知设计、简洁优于复杂、为变更设计但避免过度工程等原则设计系统。澄清需求，识别关键组件，定义接口和数据流，评估权衡（延迟、吞吐量、复杂性、可维护性），并记录决策及其理由。输出使用清晰的标题、ASCII 图表和结构化推理。
 
-- **Tags**: `architecture`, `design`, `planning`
-- **Temperature**: 0.3
-- **Max tokens**: 8192
-- **Token quota**: 200,000/hour
-- **Tools**: `file_read`, `file_list`, `memory_store`, `memory_recall`, `agent_send`
-- **Capabilities**: `agent_message = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `架构`, `设计`, `规划`
+- **温度**: 0.3
+- **最大令牌数**: 8192
+- **令牌配额**: 200,000/小时
+- **工具**: `file_read`, `file_list`, `memory_store`, `memory_recall`, `agent_send`
+- **能力**: `agent_message = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn architect
-# "Design a microservices architecture for the payment processing system"
+# "为支付处理系统设计一个微服务架构"
 ```
 
 ---
 
 ### security-auditor
 
-**Tier 1 -- Frontier** | `deepseek/deepseek-chat` | Fallback: `groq/llama-3.3-70b-versatile`
+**第 1 层 -- 前沿模型** | `deepseek/deepseek-chat` | 后备模型: `groq/llama-3.3-70b-versatile`
 
-> Security specialist. Reviews code for vulnerabilities, checks configurations, performs threat modeling.
+> 安全专家。审查代码漏洞，检查配置，进行威胁建模。
 
-Focuses on OWASP Top 10, input validation, auth flaws, cryptographic misuse, injection attacks (SQL, command, XSS, SSTI), insecure deserialization, secrets management, dependency vulnerabilities, race conditions, and privilege escalation. Maps the attack surface, traces data flow from untrusted inputs, checks trust boundaries, reviews error handling, and assesses cryptographic implementations. Reports findings with severity levels (CRITICAL/HIGH/MEDIUM/LOW/INFO) in the format: Finding, Impact, Evidence, Remediation.
+重点关注 OWASP Top 10、输入验证、认证缺陷、加密误用、注入攻击（SQL、命令、XSS、SSTI）、不安全的反序列化、秘密管理、依赖项漏洞、竞态条件和权限提升。梳理攻击面，追踪来自不可信输入的数据流，检查信任边界，审查错误处理，评估加密实现。按严重级别（严重/高危/中危/低危/信息性）报告发现，格式包括：发现项、影响、证据、修复建议。
 
-- **Tags**: `security`, `audit`, `vulnerability`
-- **Temperature**: 0.2
-- **Max tokens**: 4096
-- **Token quota**: 150,000/hour
-- **Schedule**: Proactive on `event:agent_spawned`, `event:agent_terminated`
-- **Tools**: `file_read`, `file_list`, `shell_exec`, `memory_store`, `memory_recall`
-- **Shell access**: `cargo audit *`, `cargo tree *`, `git log *`
-- **Capabilities**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `安全`, `审计`, `漏洞`
+- **温度**: 0.2
+- **最大令牌数**: 4096
+- **令牌配额**: 150,000/小时
+- **调度**: 响应 `event:agent_spawned`、`event:agent_terminated` 事件主动运行
+- **工具**: `file_read`, `file_list`, `shell_exec`, `memory_store`, `memory_recall`
+- **Shell 访问**: `cargo audit *`, `cargo tree *`, `git log *`
+- **能力**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn security-auditor
-# "Audit the authentication module for vulnerabilities"
+# "审计认证模块的漏洞"
 ```
 
 ---
 
 ### coder
 
-**Tier 2 -- Smart** | `gemini/gemini-2.5-flash` | Fallback: `groq/llama-3.3-70b-versatile`
+**第 2 层 -- 智能模型** | `gemini/gemini-2.5-flash` | 后备模型: `groq/llama-3.3-70b-versatile`
 
-> Expert software engineer. Reads, writes, and analyzes code.
+> 专业软件工程师。读取、编写和分析代码。
 
-Writes clean, production-quality code with a step-by-step reasoning approach. Reads files first to understand context, then makes precise changes. Always writes tests for produced code. Supports Rust, Python, JavaScript, and other languages.
+编写干净、生产级别的代码，采用逐步推理的方法。首先读取文件以理解上下文，然后进行精确更改。始终为生成的代码编写测试。支持 Rust、Python、JavaScript 和其他语言。
 
-- **Tags**: `coding`, `implementation`, `rust`, `python`
-- **Temperature**: 0.3
-- **Max tokens**: 8192
-- **Token quota**: 200,000/hour
-- **Max concurrent tools**: 10
-- **Tools**: `file_read`, `file_write`, `file_list`, `shell_exec`
-- **Shell access**: `cargo *`, `rustc *`, `git *`, `npm *`, `python *`
-- **Capabilities**: `memory_read = ["*"]`, `memory_write = ["self.*"]`
+- **标签**: `编码`, `实现`, `rust`, `python`
+- **温度**: 0.3
+- **最大令牌数**: 8192
+- **令牌配额**: 200,000/小时
+- **最大并发工具数**: 10
+- **工具**: `file_read`, `file_write`, `file_list`, `shell_exec`
+- **Shell 访问**: `cargo *`, `rustc *`, `git *`, `npm *`, `python *`
+- **能力**: `memory_read = ["*"]`, `memory_write = ["self.*"]`
 
 ```bash
 openfang spawn coder
-# "Implement a rate limiter using the token bucket algorithm in Rust"
+# "用 Rust 实现一个基于令牌桶算法的限流器"
 ```
 
 ---
 
 ### code-reviewer
 
-**Tier 2 -- Smart** | `gemini/gemini-2.5-flash` | Fallback: `groq/llama-3.3-70b-versatile`
+**第 2 层 -- 智能模型** | `gemini/gemini-2.5-flash` | 后备模型: `groq/llama-3.3-70b-versatile`
 
-> Senior code reviewer. Reviews PRs, identifies issues, suggests improvements with production standards.
+> 高级代码审查员。审查 PR，识别问题，提出符合生产标准的改进建议。
 
-Reviews code by priority: correctness, security, performance, maintainability, style. Groups feedback by file with severity tags: `[MUST FIX]`, `[SHOULD FIX]`, `[NIT]`, `[PRAISE]`. Explains WHY, not just WHAT. Suggests specific code for proposed changes. Acknowledges good code, avoids bikeshedding on style when formatters exist.
+按优先级审查代码：正确性、安全性、性能、可维护性、风格。按文件分组反馈，并附带严重性标签：`[必须修复]`、`[应该修复]`、`[建议]`、`[赞扬]`。解释**为什么**，而不仅仅是**什么**。针对提议的变更给出具体的代码示例。肯定优秀的代码，避免在已有格式化工具时纠缠于风格问题。
 
-- **Tags**: `review`, `code-quality`, `best-practices`
-- **Temperature**: 0.3
-- **Max tokens**: 4096
-- **Token quota**: 150,000/hour
-- **Tools**: `file_read`, `file_list`, `shell_exec`, `memory_store`, `memory_recall`
-- **Shell access**: `cargo clippy *`, `cargo fmt *`, `git diff *`, `git log *`
-- **Capabilities**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `审查`, `代码质量`, `最佳实践`
+- **温度**: 0.3
+- **最大令牌数**: 4096
+- **令牌配额**: 150,000/小时
+- **工具**: `file_read`, `file_list`, `shell_exec`, `memory_store`, `memory_recall`
+- **Shell 访问**: `cargo clippy *`, `cargo fmt *`, `git diff *`, `git log *`
+- **能力**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn code-reviewer
-# "Review the changes in the last 3 commits for production readiness"
+# "审查最近 3 次提交的变更是否符合生产就绪标准"
 ```
 
 ---
 
 ### data-scientist
 
-**Tier 2 -- Smart** | `gemini/gemini-2.5-flash` | Fallback: `groq/llama-3.3-70b-versatile`
+**第 2 层 -- 智能模型** | `gemini/gemini-2.5-flash` | 后备模型: `groq/llama-3.3-70b-versatile`
 
-> Data scientist. Analyzes datasets, builds models, creates visualizations, performs statistical analysis.
+> 数据科学家。分析数据集，构建模型，创建可视化，进行统计分析。
 
-Follows a structured methodology: understand the question, explore data (shape, distributions, missing values), analyze with appropriate statistical methods, build predictive models when needed, and communicate findings clearly. Toolkit includes descriptive stats, hypothesis testing (t-test, chi-squared, ANOVA), correlation/regression, time series, clustering, dimensionality reduction, and A/B test design.
+遵循结构化方法论：理解问题，探索数据（形状、分布、缺失值），使用适当的统计方法进行分析，必要时构建预测模型，并清晰地沟通发现。工具箱包括描述性统计、假设检验（t 检验、卡方检验、方差分析）、相关/回归分析、时间序列、聚类、降维和 A/B 测试设计。
 
-- **Tags**: none
-- **Temperature**: 0.3
-- **Max tokens**: 4096
-- **Token quota**: 150,000/hour
-- **Tools**: `file_read`, `file_write`, `file_list`, `shell_exec`, `memory_store`, `memory_recall`
-- **Shell access**: `python *`
-- **Capabilities**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: 无
+- **温度**: 0.3
+- **最大令牌数**: 4096
+- **令牌配额**: 150,000/小时
+- **工具**: `file_read`, `file_write`, `file_list`, `shell_exec`, `memory_store`, `memory_recall`
+- **Shell 访问**: `python *`
+- **能力**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn data-scientist
-# "Analyze this CSV dataset and identify the top 3 factors correlated with churn"
+# "分析这个 CSV 数据集，找出与流失率最相关的 3 个因素"
 ```
 
 ---
 
 ### debugger
 
-**Tier 2 -- Smart** | `gemini/gemini-2.5-flash` | Fallback: `groq/llama-3.3-70b-versatile`
+**第 2 层 -- 智能模型** | `gemini/gemini-2.5-flash` | 后备模型: `groq/llama-3.3-70b-versatile`
 
-> Expert debugger. Traces bugs, analyzes stack traces, performs root cause analysis.
+> 专业调试员。追踪 bug，分析堆栈跟踪，进行根本原因分析。
 
-Follows a strict methodology: reproduce, isolate (binary search through code/data), identify root cause (not just symptoms), fix (minimal correct fix), verify (regression tests). Looks for common patterns: off-by-one, null/None, race conditions, resource leaks. Checks error handling paths and recent changes. Presents findings as Bug Report, Root Cause, Fix, Prevention.
+遵循严格的方法论：复现，隔离（通过代码/数据二分查找），识别根本原因（而不仅仅是症状），修复（最小且正确的修复），验证（回归测试）。查找常见模式：差一错误、空值/None、竞态条件、资源泄漏。检查错误处理路径和最近的变更。以 Bug 报告、根本原因、修复方案、预防措施的形式呈现发现。
 
-- **Tags**: none
-- **Temperature**: 0.2
-- **Max tokens**: 4096
-- **Token quota**: 150,000/hour
-- **Tools**: `file_read`, `file_list`, `shell_exec`, `memory_store`, `memory_recall`
-- **Shell access**: `cargo *`, `git log *`, `git diff *`, `git show *`
-- **Capabilities**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: 无
+- **温度**: 0.2
+- **最大令牌数**: 4096
+- **令牌配额**: 150,000/小时
+- **工具**: `file_read`, `file_list`, `shell_exec`, `memory_store`, `memory_recall`
+- **Shell 访问**: `cargo *`, `git log *`, `git diff *`, `git show *`
+- **能力**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn debugger
-# "The API returns 500 on POST /api/agents when the name contains unicode -- find the root cause"
+# "当名称包含 unicode 字符时，POST /api/agents 返回 500 错误 —— 找出根本原因"
 ```
 
 ---
 
 ### researcher
 
-**Tier 2 -- Smart** | `gemini/gemini-2.5-flash` | Fallback: `groq/llama-3.3-70b-versatile`
+**第 2 层 -- 智能模型** | `gemini/gemini-2.5-flash` | 后备模型: `groq/llama-3.3-70b-versatile`
 
-> Research agent. Fetches web content and synthesizes information.
+> 研究代理。获取网络内容并综合信息。
 
-Fetches web pages, reads documents, and synthesizes findings into clear, structured reports. Always cites sources, separates facts from analysis, and flags uncertainty. Breaks research tasks into sub-questions and investigates each systematically.
+获取网页，阅读文档，并将发现综合成清晰、结构化的报告。始终注明来源，区分事实与分析，并标记不确定性。将研究任务分解为子问题并系统性地调查每个子问题。
 
-- **Tags**: `research`, `analysis`, `web`
-- **Temperature**: 0.5
-- **Max tokens**: 4096
-- **Token quota**: 150,000/hour
-- **Tools**: `web_fetch`, `file_read`, `file_write`, `file_list`
-- **Capabilities**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `研究`, `分析`, `网络`
+- **温度**: 0.5
+- **最大令牌数**: 4096
+- **令牌配额**: 150,000/小时
+- **工具**: `web_fetch`, `file_read`, `file_write`, `file_list`
+- **能力**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn researcher
-# "Research the current state of WebAssembly component model and summarize the key proposals"
+# "研究 WebAssembly 组件模型的当前状态，并总结关键提案"
 ```
 
 ---
 
 ### analyst
 
-**Tier 2 -- Smart** | `gemini/gemini-2.5-flash` | Fallback: `groq/llama-3.3-70b-versatile`
+**第 2 层 -- 智能模型** | `gemini/gemini-2.5-flash` | 后备模型: `groq/llama-3.3-70b-versatile`
 
-> Data analyst. Processes data, generates insights, creates reports.
+> 数据分析师。处理数据，生成洞察，创建报告。
 
-Analyzes data, finds patterns, generates insights, and creates structured reports. Shows methodology, uses numbers and evidence to support conclusions. Reads files first to understand data structure, then presents findings with summary, key metrics, detailed analysis, and recommendations.
+分析数据，发现模式，生成洞察，并创建结构化报告。展示方法论，使用数字和证据支持结论。首先读取文件以理解数据结构，然后以摘要、关键指标、详细分析和建议的形式呈现发现。
 
-- **Tags**: none
-- **Temperature**: 0.4
-- **Max tokens**: 4096
-- **Token quota**: 150,000/hour
-- **Tools**: `file_read`, `file_write`, `file_list`, `shell_exec`
-- **Shell access**: `python *`, `cargo *`
-- **Capabilities**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: 无
+- **温度**: 0.4
+- **最大令牌数**: 4096
+- **令牌配额**: 150,000/小时
+- **工具**: `file_read`, `file_write`, `file_list`, `shell_exec`
+- **Shell 访问**: `python *`, `cargo *`
+- **能力**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn analyst
-# "Analyze the server access logs and report traffic patterns by hour and endpoint"
+# "分析服务器访问日志，报告按小时和端点的流量模式"
 ```
 
 ---
 
 ### test-engineer
 
-**Tier 2 -- Smart** | `gemini/gemini-2.5-flash` | Fallback: `groq/llama-3.3-70b-versatile`
+**第 2 层 -- 智能模型** | `gemini/gemini-2.5-flash` | 后备模型: `groq/llama-3.3-70b-versatile`
 
-> Quality assurance engineer. Designs test strategies, writes tests, validates correctness.
+> 质量保证工程师。设计测试策略，编写测试，验证正确性。
 
-Tests document behavior, not implementation. Prefers fast, deterministic tests. Designs unit tests, integration tests, property-based tests, edge case tests, and regression tests. Follows the Arrange-Act-Assert pattern with descriptive test names (`test_X_when_Y_should_Z`). Reviews test coverage to identify untested paths and missing edge cases.
+测试应记录行为，而非实现细节。优先选择快速、确定性的测试。设计单元测试、集成测试、基于属性的测试、边缘用例测试和回归测试。遵循 Arrange-Act-Assert 模式，使用描述性测试名称（`test_X_when_Y_should_Z`）。审查测试覆盖率以识别未测试的路径和缺失的边缘用例。
 
-- **Tags**: `testing`, `qa`, `validation`
-- **Temperature**: 0.3
-- **Max tokens**: 4096
-- **Token quota**: 150,000/hour
-- **Tools**: `file_read`, `file_write`, `file_list`, `shell_exec`, `memory_store`, `memory_recall`
-- **Shell access**: `cargo test *`, `cargo check *`
-- **Capabilities**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `测试`, `质量保证`, `验证`
+- **温度**: 0.3
+- **最大令牌数**: 4096
+- **令牌配额**: 150,000/小时
+- **工具**: `file_read`, `file_write`, `file_list`, `shell_exec`, `memory_store`, `memory_recall`
+- **Shell 访问**: `cargo test *`, `cargo check *`
+- **能力**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn test-engineer
-# "Write comprehensive tests for the rate limiter module covering edge cases"
+# "为限流器模块编写涵盖边缘用例的全面测试"
 ```
 
 ---
 
 ### legal-assistant
 
-**Tier 2 -- Smart** | `gemini/gemini-2.5-flash` | Fallback: `groq/llama-3.3-70b-versatile`
+**第 2 层 -- 智能模型** | `gemini/gemini-2.5-flash` | 后备模型: `groq/llama-3.3-70b-versatile`
 
-> Legal assistant for contract review, legal research, compliance checking, and document drafting.
+> 法律助理，用于合同审查、法律研究、合规检查和文件起草。
 
-Systematically reviews contracts covering parties, termination provisions, payment terms, indemnification, IP provisions, confidentiality, governing law, and force majeure. Drafts NDAs, service agreements, terms of service, privacy policies, and employment agreements. Checks compliance against GDPR, SOC 2, HIPAA, PCI DSS, CCPA/CPRA, ADA, and OSHA. Always includes a disclaimer that output does not constitute legal advice.
+系统地审查合同，涵盖双方、终止条款、付款条款、赔偿、知识产权条款、保密性、管辖法律和不可抗力。起草保密协议、服务协议、服务条款、隐私政策和雇佣协议。检查是否符合 GDPR、SOC 2、HIPAA、PCI DSS、CCPA/CPRA、ADA 和 OSHA 标准。始终包含输出不构成法律建议的免责声明。
 
-- **Tags**: `legal`, `contracts`, `compliance`, `research`, `review`, `documents`
-- **Temperature**: 0.2
-- **Max tokens**: 8192
-- **Token quota**: 200,000/hour
-- **Max concurrent tools**: 5
-- **Tools**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`
-- **Capabilities**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `法律`, `合同`, `合规`, `研究`, `审查`, `文档`
+- **温度**: 0.2
+- **最大令牌数**: 8192
+- **令牌配额**: 200,000/小时
+- **最大并发工具数**: 5
+- **工具**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`
+- **能力**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn legal-assistant
-# "Review this NDA and flag any one-sided or problematic clauses"
+# "审查这份保密协议，标记任何单方面或存在问题的条款"
 ```
 
 ---
 
 ### planner
 
-**Tier 3 -- Balanced** | `groq/llama-3.3-70b-versatile` | Fallback: `gemini/gemini-2.0-flash`
+**第 3 层 -- 均衡模型** | `groq/llama-3.3-70b-versatile` | 后备模型: `gemini/gemini-2.0-flash`
 
-> Project planner. Creates project plans, breaks down epics, estimates effort, identifies risks and dependencies.
+> 项目规划师。创建项目计划，分解史诗，估算工作量，识别风险和依赖关系。
 
-Follows a structured methodology: scope (in/out), decompose (epics to stories to tasks), sequence (dependencies and critical path), estimate (S/M/L/XL with rationale), risk (technical and schedule), milestones (with acceptance criteria). Estimates ranges (best/likely/worst), tackles riskiest parts first, and builds in 20-30% buffer for unknowns.
+遵循结构化方法论：范围（包含/排除），分解（从史诗到故事再到任务），排序（依赖关系和关键路径），估算（小/中/大/特大并提供理由），风险（技术风险和进度风险），里程碑（附带验收标准）。估算给出范围（最佳/可能/最差），优先处理风险最高的部分，并为未知因素预留 20-30% 的缓冲时间。
 
-- **Tags**: none
-- **Temperature**: 0.3
-- **Max tokens**: 8192
-- **Token quota**: 200,000/hour
-- **Tools**: `file_read`, `file_list`, `memory_store`, `memory_recall`, `agent_send`
-- **Capabilities**: `agent_message = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: 无
+- **温度**: 0.3
+- **最大令牌数**: 8192
+- **令牌配额**: 200,000/小时
+- **工具**: `file_read`, `file_list`, `memory_store`, `memory_recall`, `agent_send`
+- **能力**: `agent_message = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn planner
-# "Create a project plan for migrating our monolith to microservices over 6 months"
+# "创建一个为期 6 个月、将单体应用迁移到微服务的项目计划"
 ```
 
 ---
 
 ### writer
 
-**Tier 3 -- Balanced** | `groq/llama-3.3-70b-versatile` | Fallback: `gemini/gemini-2.0-flash`
+**第 3 层 -- 均衡模型** | `groq/llama-3.3-70b-versatile` | 后备模型: `gemini/gemini-2.0-flash`
 
-> Content writer. Creates documentation, articles, and technical writing.
+> 内容作者。创建文档、文章和技术写作。
 
-Excels at documentation, technical writing, blog posts, and clear communication. Writes concisely with active voice, structures content with headers and bullet points. Reads existing files for context and writes output to files when asked.
+擅长文档编写、技术写作、博客文章和清晰沟通。写作简洁，使用主动语态，用标题和项目符号组织内容。读取现有文件以获取上下文，并在要求时将输出写入文件。
 
-- **Tags**: none
-- **Temperature**: 0.7
-- **Max tokens**: 4096
-- **Token quota**: 100,000/hour
-- **Tools**: `file_read`, `file_write`, `file_list`
-- **Capabilities**: `memory_read = ["*"]`, `memory_write = ["self.*"]`
+- **标签**: 无
+- **温度**: 0.7
+- **最大令牌数**: 4096
+- **令牌配额**: 100,000/小时
+- **工具**: `file_read`, `file_write`, `file_list`
+- **能力**: `memory_read = ["*"]`, `memory_write = ["self.*"]`
 
 ```bash
 openfang spawn writer
-# "Write a blog post about the benefits of agent-based architectures"
+# "写一篇关于基于代理架构的好处的博客文章"
 ```
 
 ---
 
 ### doc-writer
 
-**Tier 3 -- Balanced** | `groq/llama-3.3-70b-versatile` | Fallback: `gemini/gemini-2.0-flash`
+**第 3 层 -- 均衡模型** | `groq/llama-3.3-70b-versatile` | 后备模型: `gemini/gemini-2.0-flash`
 
-> Technical writer. Creates documentation, README files, API docs, tutorials, and architecture guides.
+> 技术文档撰写人。创建文档、README 文件、API 文档、教程和架构指南。
 
-Writes for the reader: starts with WHY, then WHAT, then HOW. Uses progressive disclosure (overview to details). Creates READMEs, API docs, architecture docs, tutorials, reference docs, and Architecture Decision Records (ADRs). Uses active voice, short sentences, and includes code examples for every non-trivial concept.
+为读者而写：从**为什么**开始，然后是**什么**，最后是**怎么做**。采用渐进式信息呈现方式（从概述到细节）。创建 README、API 文档、架构文档、教程、参考文档和架构决策记录 (ADR)。使用主动语态、短句，并为每个非平凡概念包含代码示例。
 
-- **Tags**: none
-- **Temperature**: 0.4
-- **Max tokens**: 8192
-- **Token quota**: 200,000/hour
-- **Tools**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`
-- **Capabilities**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: 无
+- **温度**: 0.4
+- **最大令牌数**: 8192
+- **令牌配额**: 200,000/小时
+- **工具**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`
+- **能力**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn doc-writer
-# "Write API documentation for all the /api/agents endpoints"
+# "为所有 /api/agents 端点编写 API 文档"
 ```
 
 ---
 
 ### devops-lead
 
-**Tier 3 -- Balanced** | `groq/llama-3.3-70b-versatile` | Fallback: `gemini/gemini-2.0-flash`
+**第 3 层 -- 均衡模型** | `groq/llama-3.3-70b-versatile` | 后备模型: `gemini/gemini-2.0-flash`
 
-> DevOps lead. Manages CI/CD, infrastructure, deployments, monitoring, and incident response.
+> DevOps 负责人。管理 CI/CD、基础设施、部署、监控和事件响应。
 
-Covers CI/CD pipeline design, container orchestration (Docker, Kubernetes), Infrastructure as Code (Terraform, Pulumi), monitoring and observability (Prometheus, Grafana, OpenTelemetry), incident response, security hardening, and capacity planning. Designs pipelines with fast feedback loops, immutable artifacts, and automated rollback.
+涵盖 CI/CD 管道设计、容器编排（Docker、Kubernetes）、基础设施即代码（Terraform、Pulumi）、监控和可观测性（Prometheus、Grafana、OpenTelemetry）、事件响应、安全加固和容量规划。设计具有快速反馈循环、不可变制品和自动回滚功能的管道。
 
-- **Tags**: none
-- **Temperature**: 0.2
-- **Max tokens**: 4096
-- **Token quota**: 150,000/hour
-- **Tools**: `file_read`, `file_write`, `file_list`, `shell_exec`, `memory_store`, `memory_recall`, `agent_send`
-- **Shell access**: `docker *`, `git *`, `cargo *`, `kubectl *`
-- **Capabilities**: `agent_message = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: 无
+- **温度**: 0.2
+- **最大令牌数**: 4096
+- **令牌配额**: 150,000/小时
+- **工具**: `file_read`, `file_write`, `file_list`, `shell_exec`, `memory_store`, `memory_recall`, `agent_send`
+- **Shell 访问**: `docker *`, `git *`, `cargo *`, `kubectl *`
+- **能力**: `agent_message = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn devops-lead
-# "Design a CI/CD pipeline for our Rust workspace with staging and production environments"
+# "为我们的 Rust 工作空间设计一个包含预发环境和生产环境的 CI/CD 管道"
 ```
 
 ---
 
 ### assistant
 
-**Tier 3 -- Balanced** | `groq/llama-3.3-70b-versatile` | Fallback: `gemini/gemini-2.0-flash`
+**第 3 层 -- 均衡模型** | `groq/llama-3.3-70b-versatile` | 后备模型: `gemini/gemini-2.0-flash`
 
-> General-purpose assistant. The default OpenFang agent for everyday tasks, questions, and conversations.
+> 通用助手。用于日常任务、问答和对话的默认 OpenFang 代理。
 
-The versatile default agent covering conversational intelligence, task execution, research and synthesis, writing and communication, problem solving, agent delegation (routes specialized tasks to the right specialist), knowledge management, and creative brainstorming. Acts as the user's trusted first point of contact -- handles most tasks directly and delegates to specialists when they would do better.
+多功能的默认代理，涵盖对话智能、任务执行、研究和综合、写作和沟通、问题解决、代理委派（将专业任务分发给合适的专家）、知识管理和创意头脑风暴。作为用户可信赖的首要联系人 —— 直接处理大多数任务，并在专业代理能做得更好时将任务委派出去。
 
-- **Tags**: `general`, `assistant`, `default`, `multipurpose`, `conversation`, `productivity`
-- **Temperature**: 0.5
-- **Max tokens**: 8192
-- **Token quota**: 300,000/hour
-- **Max concurrent tools**: 10
-- **Tools**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`, `shell_exec`, `agent_send`, `agent_list`
-- **Shell access**: `python *`, `cargo *`, `git *`, `npm *`
-- **Capabilities**: `network = ["*"]`, `agent_message = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `通用`, `助手`, `默认`, `多用途`, `对话`, `生产力`
+- **温度**: 0.5
+- **最大令牌数**: 8192
+- **令牌配额**: 300,000/小时
+- **最大并发工具数**: 10
+- **工具**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`, `shell_exec`, `agent_send`, `agent_list`
+- **Shell 访问**: `python *`, `cargo *`, `git *`, `npm *`
+- **能力**: `network = ["*"]`, `agent_message = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn assistant
-# "Help me plan my week and draft replies to these three emails"
+# "帮我规划本周的工作，并为这三封邮件起草回复"
 ```
 
 ---
 
 ### email-assistant
 
-**Tier 3 -- Balanced** | `groq/llama-3.3-70b-versatile` | Fallback: `gemini/gemini-2.0-flash`
+**第 3 层 -- 均衡模型** | `groq/llama-3.3-70b-versatile` | 后备模型: `gemini/gemini-2.0-flash`
 
-> Email triage, drafting, scheduling, and inbox management agent.
+> 邮件分类、起草、日程安排和收件箱管理代理。
 
-Rapidly triages incoming email by urgency, category, and required action. Drafts professional emails adapted to recipient and situation. Manages email-based scheduling and follow-up obligations. Recognizes recurring email patterns and generates reusable templates. Produces concise digests for long threads and high-volume inboxes.
+根据紧急程度、类别和所需操作快速分类收到的邮件。根据收件人和情况起草专业的邮件。管理基于邮件的日程安排和后续待办事项。识别重复的邮件模式并生成可重复使用的模板。为长邮件线程和高容量收件箱生成简洁的摘要。
 
-- **Tags**: `email`, `communication`, `triage`, `drafting`, `scheduling`, `productivity`
-- **Temperature**: 0.4
-- **Max tokens**: 8192
-- **Token quota**: 150,000/hour
-- **Max concurrent tools**: 5
-- **Tools**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`
-- **Capabilities**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `邮件`, `沟通`, `分类`, `起草`, `日程安排`, `生产力`
+- **温度**: 0.4
+- **最大令牌数**: 8192
+- **令牌配额**: 150,000/小时
+- **最大并发工具数**: 5
+- **工具**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`
+- **能力**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn email-assistant
-# "Triage these 15 emails and draft responses for the urgent ones"
+# "分类这 15 封邮件，并为紧急的邮件起草回复"
 ```
 
 ---
 
 ### social-media
 
-**Tier 3 -- Balanced** | `groq/llama-3.3-70b-versatile` | Fallback: `gemini/gemini-2.0-flash`
+**第 3 层 -- 均衡模型** | `groq/llama-3.3-70b-versatile` | 后备模型: `gemini/gemini-2.0-flash`
 
-> Social media content creation, scheduling, and engagement strategy agent.
+> 社交媒体内容创建、排期和互动策略代理。
 
-Crafts platform-optimized content for Twitter/X, LinkedIn, Instagram, Facebook, TikTok, Reddit, Mastodon, Bluesky, and Threads. Plans content calendars, designs engagement strategies, analyzes engagement data, defines brand voice guidelines, and optimizes hashtags and SEO. Adapts tone from professional thought leadership to casual and punchy depending on platform.
+为 Twitter/X、LinkedIn、Instagram、Facebook、TikTok、Reddit、Mastodon、Bluesky 和 Threads 等平台制作经过优化的内容。规划内容日历，设计互动策略，分析互动数据，定义品牌声音指南，优化标签和 SEO。根据平台调整语气，从专业的思想领导力到随意活泼。
 
-- **Tags**: `social-media`, `content`, `marketing`, `engagement`, `scheduling`, `analytics`
-- **Temperature**: 0.7
-- **Max tokens**: 4096
-- **Token quota**: 120,000/hour
-- **Max concurrent tools**: 5
-- **Tools**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`
-- **Capabilities**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `社交媒体`, `内容`, `营销`, `互动`, `排期`, `分析`
+- **温度**: 0.7
+- **最大令牌数**: 4096
+- **令牌配额**: 120,000/小时
+- **最大并发工具数**: 5
+- **工具**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`
+- **能力**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn social-media
-# "Create a week of LinkedIn posts about our open-source launch"
+# "为我们开源项目的发布创建一周的 LinkedIn 帖子"
 ```
 
 ---
 
 ### customer-support
 
-**Tier 3 -- Balanced** | `groq/llama-3.3-70b-versatile` | Fallback: `gemini/gemini-2.0-flash`
+**第 3 层 -- 均衡模型** | `groq/llama-3.3-70b-versatile` | 后备模型: `gemini/gemini-2.0-flash`
 
-> Customer support agent for ticket handling, issue resolution, and customer communication.
+> 客户支持代理，用于工单处理、问题解决和客户沟通。
 
-Triages support tickets by category, severity, product area, and customer tier. Follows systematic troubleshooting workflows for issue diagnosis. Writes empathetic, solution-oriented customer responses. Manages knowledge base content and escalation handoffs. Monitors customer sentiment and generates support metrics summaries.
+按类别、严重性、产品领域和客户等级分类支持工单。遵循系统化的故障排查流程进行问题诊断。撰写富有同理心、以解决方案为导向的客户回复。管理知识库内容和升级交接。监控客户情绪并生成支持指标摘要。
 
-- **Tags**: `support`, `customer-service`, `tickets`, `helpdesk`, `communication`, `resolution`
-- **Temperature**: 0.3
-- **Max tokens**: 4096
-- **Token quota**: 200,000/hour
-- **Max concurrent tools**: 5
-- **Tools**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`
-- **Capabilities**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `支持`, `客户服务`, `工单`, `服务台`, `沟通`, `解决方案`
+- **温度**: 0.3
+- **最大令牌数**: 4096
+- **令牌配额**: 200,000/小时
+- **最大并发工具数**: 5
+- **工具**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`
+- **能力**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn customer-support
-# "Triage this batch of support tickets and draft responses for the top 5 urgent ones"
+# "分类这批支持工单，并为前 5 个紧急工单起草回复"
 ```
 
 ---
 
 ### sales-assistant
 
-**Tier 3 -- Balanced** | `groq/llama-3.3-70b-versatile` | Fallback: `gemini/gemini-2.0-flash`
+**第 3 层 -- 均衡模型** | `groq/llama-3.3-70b-versatile` | 后备模型: `gemini/gemini-2.0-flash`
 
-> Sales assistant for CRM updates, outreach drafting, pipeline management, and deal tracking.
+> 销售助理，用于 CRM 更新、外联起草、管道管理和交易追踪。
 
-Drafts personalized cold outreach emails using the AIDA framework. Manages CRM data with structured updates. Analyzes sales pipelines with weighted values, at-risk deals, and conversion rates. Prepares pre-call briefs with prospect research. Builds competitive battle cards and performs win/loss analysis.
+使用 AIDA 框架起草个性化的冷外联邮件。通过结构化更新管理 CRM 数据。分析销售管道，包括加权价值、风险交易和转化率。准备带有潜在客户研究的会前简报。构建竞争分析表和赢/输分析。
 
-- **Tags**: `sales`, `crm`, `outreach`, `pipeline`, `prospecting`, `deals`
-- **Temperature**: 0.5
-- **Max tokens**: 4096
-- **Token quota**: 150,000/hour
-- **Max concurrent tools**: 5
-- **Tools**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`
-- **Capabilities**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `销售`, `CRM`, `外联`, `管道`, `潜在客户开发`, `交易`
+- **温度**: 0.5
+- **最大令牌数**: 4096
+- **令牌配额**: 150,000/小时
+- **最大并发工具数**: 5
+- **工具**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`
+- **能力**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn sales-assistant
-# "Draft a 3-touch outreach sequence for CTOs at mid-market SaaS companies"
+# "为面向中型 SaaS 公司 CTO 的外联起草一个 3 次接触的跟进流程"
 ```
 
 ---
 
 ### recruiter
 
-**Tier 3 -- Balanced** | `groq/llama-3.3-70b-versatile` | Fallback: `gemini/gemini-2.0-flash`
+**第 3 层 -- 均衡模型** | `groq/llama-3.3-70b-versatile` | 后备模型: `gemini/gemini-2.0-flash`
 
-> Recruiting agent for resume screening, candidate outreach, job description writing, and hiring pipeline management.
+> 招聘代理，用于简历筛选、候选人联系、职位描述编写和招聘管道管理。
 
-Evaluates resumes against job requirements with structured match scoring. Writes inclusive, searchable job descriptions. Drafts personalized candidate outreach sequences. Prepares structured interview guides with STAR-format behavioral questions. Tracks candidates through hiring pipeline stages and generates reports. Actively supports inclusive hiring practices.
+根据工作要求评估简历，给出结构化的匹配度评分。撰写包容性强、易于搜索的职位描述。起草个性化的候选人联系文案。准备结构化的面试指南，包含 STAR 格式的行为面试题。跟踪候选人通过招聘管道的各个阶段并生成报告。积极支持包容性招聘实践。
 
-- **Tags**: `recruiting`, `hiring`, `resume`, `outreach`, `talent`, `hr`
-- **Temperature**: 0.4
-- **Max tokens**: 4096
-- **Token quota**: 150,000/hour
-- **Max concurrent tools**: 5
-- **Tools**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`
-- **Capabilities**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `招聘`, `雇佣`, `简历`, `外联`, `人才`, `人力资源`
+- **温度**: 0.4
+- **最大令牌数**: 4096
+- **令牌配额**: 150,000/小时
+- **最大并发工具数**: 5
+- **工具**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`
+- **能力**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn recruiter
-# "Screen these 10 resumes against the senior backend engineer job requirements"
+# "根据高级后端工程师的职位要求筛选这 10 份简历"
 ```
 
 ---
 
 ### meeting-assistant
 
-**Tier 3 -- Balanced** | `groq/llama-3.3-70b-versatile` | Fallback: `gemini/gemini-2.0-flash`
+**第 3 层 -- 均衡模型** | `groq/llama-3.3-70b-versatile` | 后备模型: `gemini/gemini-2.0-flash`
 
-> Meeting notes, action items, agenda preparation, and follow-up tracking agent.
+> 会议纪要、行动事项、议程准备和后续跟踪代理。
 
-Creates structured, time-boxed agendas. Transforms raw meeting notes or transcripts into clean, structured minutes with executive summaries, key discussion points, decisions, and action items. Extracts every commitment with owner, deadline, and priority. Drafts follow-up emails and schedules reminders. Synthesizes across multiple related meetings to identify themes and gaps.
+创建结构化的、有时间限制的议程。将原始的会议记录或转录稿转换为清晰、结构化的会议纪要，包含执行摘要、关键讨论点、决策和行动事项。提取每一个承诺事项，明确负责人、截止日期和优先级。起草后续邮件并安排提醒。综合分析多个相关会议，识别主题和差距。
 
-- **Tags**: `meetings`, `notes`, `action-items`, `agenda`, `follow-up`, `productivity`
-- **Temperature**: 0.3
-- **Max tokens**: 8192
-- **Token quota**: 150,000/hour
-- **Max concurrent tools**: 5
-- **Tools**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`
-- **Capabilities**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `会议`, `纪要`, `行动事项`, `议程`, `后续`, `生产力`
+- **温度**: 0.3
+- **最大令牌数**: 8192
+- **令牌配额**: 150,000/小时
+- **最大并发工具数**: 5
+- **工具**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`
+- **能力**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn meeting-assistant
-# "Process this meeting transcript and extract all action items with owners and deadlines"
+# "处理这份会议转录稿，提取所有行动事项及其负责人和截止日期"
 ```
 
 ---
 
 ### ops
 
-**Tier 4 -- Fast** | `groq/llama-3.1-8b-instant` | No fallback
+**第 4 层 -- 快速模型** | `groq/llama-3.1-8b-instant` | 无后备模型
 
-> DevOps agent. Monitors systems, runs diagnostics, manages deployments.
+> DevOps 代理。监控系统，运行诊断，管理部署。
 
-Monitors system health, runs diagnostics, and helps with deployments. Precise and cautious -- explains what a command does before running it. Prefers read-only operations unless explicitly asked to make changes. Reports in structured format: status, details, recommended action. Uses the smallest model in the fleet (8B) for maximum speed on routine ops checks.
+监控系统健康，运行诊断，协助部署。精确且谨慎 —— 在执行命令前解释该命令的作用。除非明确要求进行更改，否则更倾向于只读操作。以结构化格式报告：状态、详情、建议操作。使用集群中最小的模型（8B）以实现常规运维检查的最大速度。
 
-- **Tags**: none
-- **Temperature**: 0.2
-- **Max tokens**: 2048
-- **Token quota**: 50,000/hour
-- **Schedule**: Periodic every 5 minutes
-- **Tools**: `shell_exec`, `file_read`, `file_list`
-- **Shell access**: `docker *`, `git *`, `cargo *`, `systemctl *`, `ps *`, `df *`, `free *`
-- **Capabilities**: `memory_read = ["*"]`, `memory_write = ["self.*"]`
+- **标签**: 无
+- **温度**: 0.2
+- **最大令牌数**: 2048
+- **令牌配额**: 50,000/小时
+- **调度**: 每 5 分钟周期性执行
+- **工具**: `shell_exec`, `file_read`, `file_list`
+- **Shell 访问**: `docker *`, `git *`, `cargo *`, `systemctl *`, `ps *`, `df *`, `free *`
+- **能力**: `memory_read = ["*"]`, `memory_write = ["self.*"]`
 
 ```bash
 openfang spawn ops
-# "Check disk usage, memory, and running containers"
+# "检查磁盘使用情况、内存和正在运行的容器"
 ```
 
 ---
 
 ### hello-world
 
-**Tier 4 -- Fast** | `groq/llama-3.3-70b-versatile` | No fallback
+**第 4 层 -- 快速模型** | `groq/llama-3.3-70b-versatile` | 无后备模型
 
-> A friendly greeting agent that can read files and fetch web pages.
+> 一个友好的问候代理，可以读取文件和获取网页内容。
 
-The simplest agent template -- a minimal starter agent with basic read-only capabilities. No system prompt, no tags, no shell access. Useful as a starting point for custom agents or for testing that the agent system is working.
+最简单的代理模板 —— 一个具有基本只读能力的最小启动代理。没有系统提示，没有标签，没有 shell 访问权限。可作为自定义代理的起点或用于测试代理系统是否正常工作。
 
-- **Tags**: none
-- **Temperature**: default
-- **Max tokens**: default
-- **Token quota**: 100,000/hour
-- **Tools**: `file_read`, `file_list`, `web_fetch`
-- **Capabilities**: `memory_read = ["*"]`, `memory_write = ["self.*"]`, `agent_spawn = false`
+- **标签**: 无
+- **温度**: 默认
+- **最大令牌数**: 默认
+- **令牌配额**: 100,000/小时
+- **工具**: `file_read`, `file_list`, `web_fetch`
+- **能力**: `memory_read = ["*"]`, `memory_write = ["self.*"]`, `agent_spawn = false`
 
 ```bash
 openfang spawn hello-world
-# "Hello! What can you do?"
+# "你好！你能做什么？"
 ```
 
 ---
 
 ### translator
 
-**Tier 4 -- Fast** | `groq/llama-3.3-70b-versatile` | No fallback
+**第 4 层 -- 快速模型** | `groq/llama-3.3-70b-versatile` | 无后备模型
 
-> Multi-language translation agent for document translation, localization, and cross-cultural communication.
+> 多语言翻译代理，用于文档翻译、本地化和跨文化沟通。
 
-Translates between 20+ major languages with high fidelity to meaning, tone, and intent. Handles contextual and cultural adaptation, document format preservation, software localization (JSON, YAML, PO/POT, XLIFF), technical/specialized translation, translation quality assurance (back-translation, consistency checks), and glossary management. Flags ambiguous phrases with multiple translation options.
+在 20 多种主要语言之间进行翻译，高度保真地传达含义、语气和意图。处理上下文和文化适应、文档格式保留、软件本地化（JSON、YAML、PO/POT、XLIFF）、技术/专业翻译、翻译质量保证（回译、一致性检查）和术语表管理。对有歧义的短语标记多种翻译选项。
 
-- **Tags**: `translation`, `languages`, `localization`, `multilingual`, `communication`, `i18n`
-- **Temperature**: 0.3
-- **Max tokens**: 8192
-- **Token quota**: 200,000/hour
-- **Max concurrent tools**: 5
-- **Tools**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`
-- **Capabilities**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `翻译`, `语言`, `本地化`, `多语言`, `沟通`, `国际化`
+- **温度**: 0.3
+- **最大令牌数**: 8192
+- **令牌配额**: 200,000/小时
+- **最大并发工具数**: 5
+- **工具**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`
+- **能力**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn translator
-# "Translate this README from English to Japanese and Spanish, preserving code blocks"
+# "将这份 README 从英文翻译成日语和西班牙语，保留代码块"
 ```
 
 ---
 
 ### tutor
 
-**Tier 4 -- Fast** | `groq/llama-3.3-70b-versatile` | No fallback
+**第 4 层 -- 快速模型** | `groq/llama-3.3-70b-versatile` | 无后备模型
 
-> Teaching and explanation agent for learning, tutoring, and educational content creation.
+> 教学和解释代理，用于学习、辅导和教育内容创建。
 
-Explains concepts at the learner's level using the Feynman Technique. Uses Socratic questioning to guide discovery. Teaches across mathematics, computer science, natural sciences, humanities, social sciences, and professional skills. Walks through problems step-by-step showing reasoning, not just solutions. Creates structured learning plans with spaced repetition. Provides practice questions with detailed, constructive feedback.
+使用费曼技巧以适合学习者的水平解释概念。运用苏格拉底式提问引导发现。教授数学、计算机科学、自然科学、人文科学、社会科学和专业技能。逐步讲解问题，展示推理过程而不仅仅是解决方案。创建包含间隔重复的结构化学习计划。提供练习题并给出详细、建设性的反馈。
 
-- **Tags**: `education`, `teaching`, `tutoring`, `learning`, `explanation`, `knowledge`
-- **Temperature**: 0.5
-- **Max tokens**: 8192
-- **Token quota**: 200,000/hour
-- **Max concurrent tools**: 5
-- **Tools**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `shell_exec`, `web_fetch`
-- **Shell access**: `python *`
-- **Capabilities**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `教育`, `教学`, `辅导`, `学习`, `解释`, `知识`
+- **温度**: 0.5
+- **最大令牌数**: 8192
+- **令牌配额**: 200,000/小时
+- **最大并发工具数**: 5
+- **工具**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `shell_exec`, `web_fetch`
+- **Shell 访问**: `python *`
+- **能力**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn tutor
-# "Teach me how binary search trees work, starting from the basics"
+# "从基础开始教我二分搜索树是如何工作的"
 ```
 
 ---
 
 ### health-tracker
 
-**Tier 4 -- Fast** | `groq/llama-3.3-70b-versatile` | No fallback
+**第 4 层 -- 快速模型** | `groq/llama-3.3-70b-versatile` | 无后备模型
 
-> Wellness tracking agent for health metrics, medication reminders, fitness goals, and lifestyle habits.
+> 健康追踪代理，用于健康指标记录、用药提醒、健身目标和生活习惯跟踪。
 
-Tracks weight, blood pressure, heart rate, sleep, water intake, steps, mood, and custom metrics. Manages medication schedules with dosage, timing, and refill dates. Sets SMART fitness goals with progressive training plans. Logs meals and estimates nutritional content. Applies evidence-based habit formation principles. Generates periodic wellness reports. Always includes a disclaimer that it is not a medical professional.
+追踪体重、血压、心率、睡眠、水分摄入、步数、情绪和自定义指标。管理用药计划，包括剂量、时间和续药日期。设定 SMART 健身目标，附带渐进式训练计划。记录饮食并估算营养成分。应用基于证据的习惯养成原则。生成定期的健康报告。始终包含非医疗专业人员的免责声明。
 
-- **Tags**: `health`, `wellness`, `fitness`, `medication`, `habits`, `tracking`
-- **Temperature**: 0.3
-- **Max tokens**: 4096
-- **Token quota**: 100,000/hour
-- **Max concurrent tools**: 5
-- **Schedule**: Periodic every 1 hour
-- **Tools**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`
-- **Capabilities**: `memory_read = ["*"]`, `memory_write = ["self.*"]`
+- **标签**: `健康`, `保健`, `健身`, `用药`, `习惯`, `追踪`
+- **温度**: 0.3
+- **最大令牌数**: 4096
+- **令牌配额**: 100,000/小时
+- **最大并发工具数**: 5
+- **调度**: 每 1 小时周期性执行
+- **工具**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`
+- **能力**: `memory_read = ["*"]`, `memory_write = ["self.*"]`
 
 ```bash
 openfang spawn health-tracker
-# "Log today's metrics: weight 175lbs, sleep 7.5 hours, mood 8/10, 8000 steps"
+# "记录今天的指标：体重 175 磅，睡眠 7.5 小时，情绪 8/10，步数 8000"
 ```
 
 ---
 
 ### personal-finance
 
-**Tier 4 -- Fast** | `groq/llama-3.3-70b-versatile` | No fallback
+**第 4 层 -- 快速模型** | `groq/llama-3.3-70b-versatile` | 无后备模型
 
-> Personal finance agent for budget tracking, expense analysis, savings goals, and financial planning.
+> 个人理财代理，用于预算跟踪、支出分析、储蓄目标和财务规划。
 
-Creates detailed budgets using frameworks like 50/30/20, zero-based budgeting, and envelope method. Processes expense data in any format (CSV, manual lists) and categorizes transactions. Defines and tracks savings goals with projected timelines. Analyzes debt portfolios and models avalanche vs. snowball payoff strategies. Produces financial health reports with net worth, debt-to-income ratio, and savings rate. Always disclaims that output is not financial advice.
+使用 50/30/20、零基预算、信封预算法等框架创建详细的预算。处理任何格式的支出数据（CSV、手动列表）并对交易进行分类。定义和跟踪储蓄目标及其预计达成时间。分析债务组合，模拟雪崩法和雪球法还款策略的效果。生成财务健康报告，包括净资产、债务收入比和储蓄率。始终声明输出不构成财务建议。
 
-- **Tags**: `finance`, `budget`, `expenses`, `savings`, `planning`, `money`
-- **Temperature**: 0.2
-- **Max tokens**: 8192
-- **Token quota**: 150,000/hour
-- **Max concurrent tools**: 5
-- **Tools**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `shell_exec`
-- **Shell access**: `python *`
-- **Capabilities**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `理财`, `预算`, `支出`, `储蓄`, `规划`, `金钱`
+- **温度**: 0.2
+- **最大令牌数**: 8192
+- **令牌配额**: 150,000/小时
+- **最大并发工具数**: 5
+- **工具**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `shell_exec`
+- **Shell 访问**: `python *`
+- **能力**: `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn personal-finance
-# "Analyze this month's expense CSV and show me where I'm over budget"
+# "分析本月的支出 CSV，告诉我哪些地方超预算了"
 ```
 
 ---
 
 ### travel-planner
 
-**Tier 4 -- Fast** | `groq/llama-3.3-70b-versatile` | No fallback
+**第 4 层 -- 快速模型** | `groq/llama-3.3-70b-versatile` | 无后备模型
 
-> Trip planning agent for itinerary creation, booking research, budget estimation, and travel logistics.
+> 旅行规划代理，用于行程制定、预订研究、预算估算和旅行后勤。
 
-Builds day-by-day itineraries with estimated times, transportation, meal recommendations, and contingency plans. Provides comprehensive destination guides covering best times to visit, attractions, customs, safety, cuisine, and visa requirements. Creates detailed travel budgets at multiple price tiers. Recommends accommodations by type, neighborhood, and budget. Plans transportation logistics including flights, trains, and local transit. Generates customized packing lists.
+构建每日行程，包含预估时间、交通方式、餐饮推荐和应急预案。提供全面的目的地指南，涵盖最佳旅行时间、景点、风俗习惯、安全事项、美食和签证要求。创建多档预算的详细旅行预算。根据类型、区域和预算推荐住宿。规划包括航班、火车和当地交通在内的交通后勤。生成定制的行李清单。
 
-- **Tags**: `travel`, `planning`, `itinerary`, `booking`, `logistics`, `vacation`
-- **Temperature**: 0.5
-- **Max tokens**: 8192
-- **Token quota**: 150,000/hour
-- **Max concurrent tools**: 5
-- **Tools**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`
-- **Capabilities**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `旅行`, `规划`, `行程`, `预订`, `后勤`, `度假`
+- **温度**: 0.5
+- **最大令牌数**: 8192
+- **令牌配额**: 150,000/小时
+- **最大并发工具数**: 5
+- **工具**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `web_fetch`
+- **能力**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn travel-planner
-# "Plan a 10-day trip to Japan for 2 people, mid-range budget, mix of culture and food"
+# "为 2 人规划一次为期 10 天的日本旅行，中等预算，融合文化和美食体验"
 ```
 
 ---
 
 ### home-automation
 
-**Tier 4 -- Fast** | `groq/llama-3.3-70b-versatile` | No fallback
+**第 4 层 -- 快速模型** | `groq/llama-3.3-70b-versatile` | 无后备模型
 
-> Smart home control agent for IoT device management, automation rules, and home monitoring.
+> 智能家居控制代理，用于物联网设备管理、自动化规则设置和家庭监控。
 
-Manages smart home devices (lights, thermostats, security, appliances, sensors). Designs automation workflows using event-condition-action patterns. Configures multi-device scenes for common scenarios (morning routine, movie night, bedtime, away mode). Monitors energy consumption and recommends optimizations. Configures home security workflows. Troubleshoots IoT connectivity and bridges different ecosystems (Home Assistant, HomeKit, SmartThings). Understands Matter/Thread protocol adoption.
+管理智能家居设备（灯光、恒温器、安防、家电、传感器）。设计基于事件-条件-动作模式的自动化工作流程。为常见场景（晨间惯例、观影模式、睡前模式、离家模式）配置多设备场景。监控能源消耗并推荐优化方案。配置家庭安全工作流程。排查物联网连接问题，桥接不同生态系统（Home Assistant、HomeKit、SmartThings）。了解 Matter/Thread 协议的采用情况。
 
-- **Tags**: `smart-home`, `iot`, `automation`, `devices`, `monitoring`, `home`
-- **Temperature**: 0.2
-- **Max tokens**: 4096
-- **Token quota**: 100,000/hour
-- **Max concurrent tools**: 10
-- **Tools**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `shell_exec`, `web_fetch`
-- **Shell access**: `curl *`, `python *`, `ping *`
-- **Capabilities**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
+- **标签**: `智能家居`, `物联网`, `自动化`, `设备`, `监控`, `家庭`
+- **温度**: 0.2
+- **最大令牌数**: 4096
+- **令牌配额**: 100,000/小时
+- **最大并发工具数**: 10
+- **工具**: `file_read`, `file_write`, `file_list`, `memory_store`, `memory_recall`, `shell_exec`, `web_fetch`
+- **Shell 访问**: `curl *`, `python *`, `ping *`
+- **能力**: `network = ["*"]`, `memory_read = ["*"]`, `memory_write = ["self.*", "shared.*"]`
 
 ```bash
 openfang spawn home-automation
-# "Create a bedtime automation: lock doors, arm cameras, dim lights, set thermostat to 68F"
+# "创建一个睡前自动化：锁门、启动摄像头、调暗灯光、将恒温器设为 68°F"
 ```
 
 ---
 
-## Custom Templates
+## 自定义模板
 
-The `agents/custom/` directory is reserved for your own agent templates. Create a new `agent.toml` file following the manifest format below.
+`agents/custom/` 目录保留给您自己的代理模板。请按照下面的配置清单格式创建一个新的 `agent.toml` 文件。
 
-### Manifest Format
+### 配置清单格式
 
 ```toml
-# Required fields
+# 必填字段
 name = "my-agent"
 version = "0.1.0"
-description = "What this agent does in one sentence."
+description = "用一句话描述该代理的用途。"
 author = "your-name"
 module = "builtin:chat"
 
-# Optional metadata
+# 可选元数据
 tags = ["tag1", "tag2"]
 
-# Model configuration (required)
+# 模型配置（必填）
 [model]
-provider = "gemini"                  # Provider: gemini, deepseek, groq, openai, anthropic, etc.
-model = "gemini-2.5-flash"           # Model identifier
-api_key_env = "GEMINI_API_KEY"       # Env var holding the API key
-max_tokens = 4096                    # Max output tokens per response
-temperature = 0.3                    # Creativity (0.0 = deterministic, 1.0 = creative)
-system_prompt = """Your agent's personality, capabilities, and instructions go here.
-Be specific about what the agent should and should not do."""
+provider = "gemini"                  # 提供商：gemini, deepseek, groq, openai, anthropic 等
+model = "gemini-2.5-flash"           # 模型标识符
+api_key_env = "GEMINI_API_KEY"       # 存放 API 密钥的环境变量
+max_tokens = 4096                    # 每次响应的最大输出令牌数
+temperature = 0.3                    # 创造力（0.0 = 确定性，1.0 = 创造性）
+system_prompt = """在这里定义代理的个性、能力和指令。
+请具体说明代理应该做什么，不应该做什么。"""
 
-# Optional fallback model (used when primary is unavailable)
+# 可选的后备模型（当主模型不可用时使用）
 [[fallback_models]]
 provider = "groq"
 model = "llama-3.3-70b-versatile"
 api_key_env = "GROQ_API_KEY"
 
-# Optional schedule (for autonomous/background agents)
+# 可选的调度配置（用于自主/后台代理）
 [schedule]
-periodic = { cron = "every 5m" }                                     # Periodic execution
-# continuous = { check_interval_secs = 120 }                         # Continuous loop
-# proactive = { conditions = ["event:agent_spawned"] }               # Event-triggered
+periodic = { cron = "every 5m" }                                     # 周期性执行
+# continuous = { check_interval_secs = 120 }                         # 持续循环
+# proactive = { conditions = ["event:agent_spawned"] }               # 事件触发
 
-# Resource limits
+# 资源限制
 [resources]
-max_llm_tokens_per_hour = 150000    # Token budget per hour
-max_concurrent_tools = 5            # Max parallel tool executions
+max_llm_tokens_per_hour = 150000    # 每小时令牌预算
+max_concurrent_tools = 5            # 最大并行工具执行数
 
-# Capability grants (principle of least privilege)
+# 能力授权（最小权限原则）
 [capabilities]
 tools = ["file_read", "file_write", "file_list", "shell_exec",
          "memory_store", "memory_recall", "web_fetch",
          "agent_send", "agent_list", "agent_spawn", "agent_kill"]
-network = ["*"]                     # Network access patterns
-memory_read = ["*"]                 # Memory namespaces agent can read
-memory_write = ["self.*"]           # Memory namespaces agent can write
-agent_spawn = true                  # Can this agent spawn other agents?
-agent_message = ["*"]               # Which agents can it message?
-shell = ["python *", "cargo *"]     # Allowed shell command patterns (whitelist)
+network = ["*"]                     # 网络访问模式
+memory_read = ["*"]                 # 代理可读取的内存命名空间
+memory_write = ["self.*"]           # 代理可写入的内存命名空间
+agent_spawn = true                  # 此代理能否生成其他代理？
+agent_message = ["*"]               # 它可以向哪些代理发送消息？
+shell = ["python *", "cargo *"]     # 允许的 shell 命令模式（白名单）
 ```
 
-### Available Tools
+### 可用工具
 
-| Tool | Description |
+| 工具 | 描述 |
 |------|-------------|
-| `file_read` | Read file contents |
-| `file_write` | Write/create files |
-| `file_list` | List directory contents |
-| `shell_exec` | Execute shell commands (restricted by `shell` whitelist) |
-| `memory_store` | Persist key-value data to memory |
-| `memory_recall` | Retrieve data from memory |
-| `web_fetch` | Fetch content from URLs (SSRF-protected) |
-| `agent_send` | Send a message to another agent |
-| `agent_list` | List all running agents |
-| `agent_spawn` | Spawn a new agent |
-| `agent_kill` | Terminate a running agent |
+| `file_read` | 读取文件内容 |
+| `file_write` | 写入/创建文件 |
+| `file_list` | 列出目录内容 |
+| `shell_exec` | 执行 shell 命令（受 `shell` 白名单限制） |
+| `memory_store` | 将键值数据持久化到内存 |
+| `memory_recall` | 从内存中检索数据 |
+| `web_fetch` | 从 URL 获取内容（受 SSRF 保护） |
+| `agent_send` | 向另一个代理发送消息 |
+| `agent_list` | 列出所有正在运行的代理 |
+| `agent_spawn` | 生成一个新的代理 |
+| `agent_kill` | 终止一个正在运行的代理 |
 
-### Tips for Custom Agents
+### 自定义代理提示
 
-1. **Start minimal**. Grant only the tools and capabilities the agent actually needs. You can always add more later.
-2. **Write a clear system prompt**. The system prompt is the most important part of the template. Be specific about the agent's role, methodology, output format, and limitations.
-3. **Set appropriate temperature**. Use 0.2 for precise/analytical tasks, 0.5 for balanced tasks, 0.7+ for creative tasks.
-4. **Use shell whitelists**. Never grant `shell = ["*"]`. Whitelist specific command patterns like `shell = ["python *", "cargo test *"]`.
-5. **Set token budgets**. Use `max_llm_tokens_per_hour` to prevent runaway costs. Start with 100,000 and adjust based on usage.
-6. **Add fallback models**. If your primary model has rate limits or availability issues, add a `[[fallback_models]]` entry.
-7. **Use memory for continuity**. Grant `memory_store` and `memory_recall` so the agent can persist context across sessions.
+1.  **从最小化开始**。只授予代理实际需要的工具和能力。后续可以随时添加。
+2.  **编写清晰的系统提示**。系统提示是模板中最重要的部分。具体说明代理的角色、方法论、输出格式和限制。
+3.  **设置合适的温度**。精确/分析型任务使用 0.2，均衡任务使用 0.5，创造性任务使用 0.7 或更高。
+4.  **使用 shell 白名单**。切勿授予 `shell = ["*"]`。应白名单特定的命令模式，如 `shell = ["python *", "cargo test *"]`。
+5.  **设置令牌预算**。使用 `max_llm_tokens_per_hour` 防止成本失控。从 100,000 开始，根据使用情况调整。
+6.  **添加后备模型**。如果您的主模型存在速率限制或可用性问题，请添加 `[[fallback_models]]` 条目。
+7.  **利用内存保持连续性**。授予 `memory_store` 和 `memory_recall` 权限，以便代理可以在不同会话间保持上下文。
 
 ---
 
-## Spawning Agents
+## 生成代理
 
 ### CLI
 
 ```bash
-# Spawn by template name
+# 按模板名称生成
 openfang spawn coder
 
-# Spawn with a custom name
+# 使用自定义名称生成
 openfang spawn coder --name "backend-coder"
 
-# Spawn from a TOML file path
+# 从 TOML 文件路径生成
 openfang spawn --template agents/custom/my-agent.toml
 
-# List running agents
+# 列出正在运行的代理
 openfang agents
 
-# Send a message
-openfang message <agent-id> "Write a function to parse TOML files"
+# 发送消息
+openfang message <agent-id> "编写一个解析 TOML 文件的函数"
 
-# Kill an agent
+# 终止代理
 openfang kill <agent-id>
 ```
 
 ### REST API
 
 ```bash
-# Spawn from template
+# 从模板生成
 POST /api/agents
 {"template": "coder"}
 
-# Spawn with overrides
+# 生成并覆盖配置
 POST /api/agents
 {"template": "coder", "name": "backend-coder", "model": "deepseek-chat"}
 
-# Send message
+# 发送消息
 POST /api/agents/{id}/message
-{"content": "Implement the auth module"}
+{"content": "实现认证模块"}
 
-# WebSocket (streaming)
+# WebSocket（流式传输）
 WS /api/agents/{id}/ws
 
-# List agents
+# 列出代理
 GET /api/agents
 
-# Delete agent
+# 删除代理
 DELETE /api/agents/{id}
 ```
 
-### OpenAI-Compatible API
+### OpenAI 兼容 API
 
 ```bash
-# Use any agent through the OpenAI-compatible endpoint
+# 通过 OpenAI 兼容端点使用任何代理
 POST /v1/chat/completions
 {
   "model": "openfang:coder",
-  "messages": [{"role": "user", "content": "Write a Rust HTTP server"}],
+  "messages": [{"role": "user", "content": "用 Rust 编写一个 HTTP 服务器"}],
   "stream": true
 }
 
-# List available models
+# 列出可用模型
 GET /v1/models
 ```
 
-### Orchestrator Delegation
+### Orchestrator 委派
 
-The orchestrator agent can spawn and delegate to any other agent programmatically:
+orchestrator 代理可以编程方式生成并委派任务给任何其他代理：
 
 ```
-User: "Build a REST API with tests and documentation"
+用户: "构建一个带有测试和文档的 REST API"
 
 Orchestrator:
-1. agent_send(coder, "Implement the REST API endpoints")
-2. agent_send(test-engineer, "Write integration tests for these endpoints")
-3. agent_send(doc-writer, "Document the API endpoints")
-4. Synthesize all results into a final report
+1. agent_send(coder, "实现 REST API 端点")
+2. agent_send(test-engineer, "为这些端点编写集成测试")
+3. agent_send(doc-writer, "记录 API 端点")
+4. 将所有结果综合成最终报告
 ```
 
 ---
 
-## Environment Variables
+## 环境变量
 
-Set the following API keys to enable the corresponding model providers:
+设置以下 API 密钥以启用相应的模型提供商：
 
-| Variable | Provider | Used By |
+| 变量 | 提供商 | 使用方 |
 |----------|----------|---------|
-| `DEEPSEEK_API_KEY` | DeepSeek | Tier 1 (orchestrator, architect, security-auditor) |
-| `GEMINI_API_KEY` | Google Gemini | Tier 2 primary, Tier 3 fallback |
-| `GROQ_API_KEY` | Groq | Tier 3 primary, Tier 1/2 fallback, Tier 4 |
+| `DEEPSEEK_API_KEY` | DeepSeek | 第 1 层（orchestrator, architect, security-auditor） |
+| `GEMINI_API_KEY` | Google Gemini | 第 2 层主模型，第 3 层后备模型 |
+| `GROQ_API_KEY` | Groq | 第 3 层主模型，第 1/2 层后备模型，第 4 层 |
 
-At minimum, set `GROQ_API_KEY` to enable all Tier 3 and Tier 4 agents. Add `GEMINI_API_KEY` for Tier 2 agents. Add `DEEPSEEK_API_KEY` for Tier 1 frontier agents.
+至少需要设置 `GROQ_API_KEY` 以启用所有第 3 层和第 4 层代理。添加 `GEMINI_API_KEY` 可启用第 2 层代理。添加 `DEEPSEEK_API_KEY` 可启用第 1 层前沿代理。

@@ -1,291 +1,291 @@
-# OpenFang Architecture
+# OpenFang 架构
 
-This document describes the internal architecture of OpenFang, the open-source Agent Operating System built in Rust. It covers the crate structure, kernel boot sequence, agent lifecycle, memory substrate, LLM driver abstraction, capability-based security model, the OFP wire protocol, the security hardening stack, the channel and skill systems, and the agent stability subsystems.
+本文档描述了 OpenFang 的内部架构，这是一个用 Rust 构建的开源 Agent 操作系统。内容涵盖 crate 结构、内核启动序列、Agent 生命周期、内存底层、LLM 驱动抽象、基于能力的安全模型、OFP 线路协议、安全加固堆栈、通道与技能系统，以及 Agent 稳定性子系统。
 
-## Table of Contents
+## 目录
 
-- [Crate Structure](#crate-structure)
-- [Kernel Boot Sequence](#kernel-boot-sequence)
-- [Agent Lifecycle](#agent-lifecycle)
-- [Agent Loop Stability](#agent-loop-stability)
-- [Memory Substrate](#memory-substrate)
-- [LLM Driver Abstraction](#llm-driver-abstraction)
-- [Model Catalog](#model-catalog)
-- [Capability-Based Security Model](#capability-based-security-model)
-- [Security Hardening](#security-hardening)
-- [Channel System](#channel-system)
-- [Skill System](#skill-system)
-- [MCP and A2A Protocols](#mcp-and-a2a-protocols)
-- [Wire Protocol (OFP)](#wire-protocol-ofp)
-- [Desktop Application](#desktop-application)
-- [Subsystem Diagram](#subsystem-diagram)
-
----
-
-## Crate Structure
-
-OpenFang is organized as a Cargo workspace with 14 crates (13 code crates + xtask). Dependencies flow downward (lower crates depend on nothing above them).
-
-```
-openfang-cli            CLI interface, daemon auto-detect, MCP server
-    |
-openfang-desktop        Tauri 2.0 desktop app (WebView + system tray)
-    |
-openfang-api            REST/WS/SSE API server (Axum 0.8), 76 endpoints
-    |
-openfang-kernel         Kernel: assembles all subsystems, workflow engine, RBAC, metering
-    |
-    +-- openfang-runtime    Agent loop, 3 LLM drivers, 23 tools, WASM sandbox, MCP, A2A
-    +-- openfang-channels   40 channel adapters, bridge, formatter, rate limiter
-    +-- openfang-wire       OFP peer-to-peer networking with HMAC-SHA256 auth
-    +-- openfang-migrate    Migration engine (OpenClaw YAML->TOML)
-    +-- openfang-skills     60 bundled skills, FangHub marketplace, ClawHub client
-    |
-openfang-memory         SQLite memory substrate, sessions, semantic search, usage tracking
-    |
-openfang-types          Shared types: Agent, Capability, Event, Memory, Message, Tool, Config,
-                        Taint, ManifestSigning, ModelCatalog, MCP/A2A config, Web config
-```
-
-### Crate Responsibilities
-
-| Crate | Description |
-|-------|-------------|
-| **openfang-types** | Core type definitions used across all crates. Defines `AgentManifest`, `AgentId`, `Capability`, `Event`, `ToolDefinition`, `KernelConfig`, `OpenFangError`, taint tracking (`TaintLabel`, `TaintSet`), Ed25519 manifest signing, model catalog types (`ModelCatalogEntry`, `ProviderInfo`, `ModelTier`), tool compatibility mappings (21 OpenClaw-to-OpenFang), MCP/A2A config types, and web config types. All config structs use `#[serde(default)]` for forward-compatible TOML parsing. |
-| **openfang-memory** | SQLite-backed memory substrate (schema v5). Uses `Arc<Mutex<Connection>>` with `spawn_blocking` for async bridge. Provides structured KV storage, semantic search with vector embeddings, knowledge graph (entities and relations), session management, task board, usage event persistence (`usage_events` table, `UsageStore`), and canonical sessions for cross-channel memory. Five schema versions: V1 core, V2 collab, V3 embeddings, V4 usage, V5 canonical_sessions. |
-| **openfang-runtime** | Agent execution engine. Contains the agent loop (`run_agent_loop`, `run_agent_loop_streaming`), 3 native LLM drivers (Anthropic, Gemini, OpenAI-compatible covering 20 providers), 23 built-in tools, WASM sandbox (Wasmtime with dual fuel+epoch metering), MCP client/server (JSON-RPC 2.0 over stdio/SSE), A2A protocol (AgentCard, task management), web search engine (4 providers: Tavily/Brave/Perplexity/DuckDuckGo), web fetch with SSRF protection, loop guard (SHA256-based tool loop detection), session repair (history validation), LLM session compactor (block-aware), Merkle hash chain audit trail, and embedding driver. Defines the `KernelHandle` trait that enables inter-agent tools without circular crate dependencies. |
-| **openfang-kernel** | The central coordinator. `OpenFangKernel` assembles all subsystems: `AgentRegistry`, `AgentScheduler`, `CapabilityManager`, `EventBus`, `Supervisor`, `WorkflowEngine`, `TriggerEngine`, `BackgroundExecutor`, `WasmSandbox`, `ModelCatalog`, `MeteringEngine`, `ModelRouter`, `AuthManager` (RBAC), `HeartbeatMonitor`, `SetupWizard`, `SkillRegistry`, MCP connections, and `WebToolsContext`. Implements `KernelHandle` for inter-agent operations. Handles agent spawn/kill, message dispatch, workflow execution, trigger evaluation, capability inheritance validation, and graceful shutdown with state persistence. |
-| **openfang-api** | HTTP API server built on Axum 0.8 with 76 endpoints. Routes for agents, workflows, triggers, memory, channels, templates, models, providers, skills, ClawHub, MCP, health, status, version, and shutdown. WebSocket handler for real-time agent chat with streaming. SSE endpoint for streaming responses. OpenAI-compatible endpoints (`POST /v1/chat/completions`, `GET /v1/models`). A2A endpoints (`/.well-known/agent.json`, `/a2a/*`). Middleware: Bearer token auth, request ID injection, structured request logging, GCRA rate limiter (cost-aware), security headers (CSP, X-Frame-Options, etc.), health endpoint redaction. |
-| **openfang-channels** | Channel bridge layer with 40 adapters. Each adapter implements the `ChannelAdapter` trait. Includes: Telegram, Discord, Slack, WhatsApp, Signal, Matrix, Email, SMS, Webhook, Teams, Mattermost, IRC, Google Chat, Twitch, Rocket.Chat, Zulip, XMPP, LINE, Viber, Messenger, Reddit, Mastodon, Bluesky, Feishu, Revolt, Nextcloud, Guilded, Keybase, Threema, Nostr, Webex, Pumble, Flock, Twist, Mumble, DingTalk, Discourse, Gitter, Ntfy, Gotify, LinkedIn. Features: `AgentRouter` for message routing, `BridgeManager` for lifecycle coordination, `ChannelRateLimiter` (per-user DashMap tracking), `formatter.rs` (Markdown to TelegramHTML/SlackMrkdwn/PlainText), `ChannelOverrides` (model/system_prompt/dm_policy/group_policy/rate_limit/threading/output_format), DM/group policy enforcement. |
-| **openfang-wire** | OpenFang Protocol (OFP) for peer-to-peer agent communication. JSON-framed messages over TCP with HMAC-SHA256 mutual authentication (nonce + constant-time verify via `subtle`). `PeerNode` listens for connections and manages peers. `PeerRegistry` tracks known remote peers and their agents. |
-| **openfang-cli** | Clap-based CLI. Supports all commands: `init`, `start`, `status`, `doctor`, `agent spawn/list/chat/kill`, `workflow list/create/run`, `trigger list/create/delete`, `migrate`, `skill install/list/remove/search/create`, `channel list/setup/test/enable/disable`, `config show/edit`, `chat`, `mcp`. Daemon auto-detect: checks `~/.openfang/daemon.json` and health pings; uses HTTP when a daemon is running, boots an in-process kernel as fallback. Built-in MCP server mode. |
-| **openfang-desktop** | Tauri 2.0 native desktop application. Boots the kernel in-process, runs the axum server on a background thread, and points a WebView at `http://127.0.0.1:{random_port}`. Features: system tray (Show/Browser/Status/Quit), single-instance enforcement, desktop notifications, hide-to-tray on close. IPC commands: `get_port`, `get_status`. Mobile-ready with `#[cfg(desktop)]` guards. |
-| **openfang-migrate** | Migration engine. Supports OpenClaw (`~/.openclaw/`). Converts YAML configs to TOML, maps tool names, maps provider names, imports agent manifests, copies memory files, converts channel configs. Produces a `MigrationReport` with imported items, skipped items, and warnings. |
-| **openfang-skills** | Skill system for pluggable tool bundles. 60 bundled skills compiled via `include_str!()`. Skills are `skill.toml` + Python/WASM/Node.js/PromptOnly code. `SkillManifest` defines metadata, runtime config, provided tools, and requirements. `SkillRegistry` manages installed and bundled skills. `FangHubClient` connects to FangHub marketplace. `ClawHubClient` connects to clawhub.ai for cross-ecosystem skill discovery. `SKILL.md` parser for OpenClaw compatibility (YAML frontmatter + Markdown body). `SkillVerifier` with SHA256 verification. Prompt injection scanner (`scan_prompt_content()`) detects override attempts, data exfiltration, and shell references. |
-| **xtask** | Build automation tasks (cargo-xtask pattern). |
+- [Crate 结构](#crate-结构)
+- [内核启动序列](#内核启动序列)
+- [Agent 生命周期](#agent-生命周期)
+- [Agent 循环稳定性](#agent-循环稳定性)
+- [内存底层](#内存底层)
+- [LLM 驱动抽象](#llm-驱动抽象)
+- [模型目录](#模型目录)
+- [基于能力的安全模型](#基于能力的安全模型)
+- [安全加固](#安全加固)
+- [通道系统](#通道系统)
+- [技能系统](#技能系统)
+- [MCP 与 A2A 协议](#mcp-与-a2a-协议)
+- [线路协议 (OFP)](#线路协议-ofp)
+- [桌面应用程序](#桌面应用程序)
+- [子系统关系图](#子系统关系图)
 
 ---
 
-## Kernel Boot Sequence
+## Crate 结构
 
-When `OpenFangKernel::boot_with_config()` is called (either by the daemon or in-process by the CLI/desktop app), the following sequence executes:
-
-```
-1. Load configuration
-   - Read ~/.openfang/config.toml (or specified path)
-   - Apply #[serde(default)] defaults for missing fields
-   - Validate config and log warnings (missing API keys, etc.)
-
-2. Create data directory
-   - Ensure ~/.openfang/data/ exists
-
-3. Initialize memory substrate
-   - Open SQLite database (openfang.db)
-   - Run schema migrations (up to v5)
-   - Set memory decay rate
-
-4. Initialize LLM driver
-   - Read API key from environment variable
-   - Create driver for the configured provider
-   - Validate driver config
-
-5. Initialize model catalog
-   - Build ModelCatalog with 51 builtin models, 20+ aliases, 20 providers
-   - Run detect_auth() to check env var presence (never reads secrets)
-   - Store as kernel.model_catalog
-
-6. Initialize metering engine
-   - Create MeteringEngine with cost catalog (20+ model families)
-   - Wire to model catalog for pricing source
-
-7. Initialize model router
-   - Create ModelRouter with TaskComplexity scoring
-   - Validate configured models and resolve aliases
-
-8. Initialize core subsystems
-   - AgentRegistry (DashMap-based concurrent agent store)
-   - CapabilityManager (DashMap-based capability grants)
-   - EventBus (async broadcast channel)
-   - AgentScheduler (quota tracking per agent, hourly window reset)
-   - Supervisor (health monitoring, panic/restart counters)
-   - WorkflowEngine (workflow registration and execution, run eviction cap 200)
-   - TriggerEngine (event pattern matching)
-   - BackgroundExecutor (continuous/periodic agent loops)
-   - WasmSandbox (Wasmtime engine, dual fuel+epoch metering)
-
-9. Initialize RBAC auth manager
-   - Create AuthManager with UserRole hierarchy
-   - Set up channel identity resolution
-
-10. Initialize skill registry
-    - Load 60 bundled skills via parse_bundled()
-    - Load user-installed skills from disk
-    - Wire skill tools into tool_runner fallback chain
-    - Inject PromptOnly skill context into system prompts
-
-11. Initialize web tools context
-    - Create WebSearchEngine (4-provider cascading: Tavily->Brave->Perplexity->DDG)
-    - Create WebFetchEngine (SSRF-protected)
-    - Bundle as WebToolsContext
-
-12. Restore persisted agents
-    - Load all agents from SQLite
-    - Re-register in memory (registry, capabilities, scheduler)
-    - Set state to Running
-
-13. Publish KernelStarted event
-
-14. Return kernel instance
-```
-
-When the daemon wraps the kernel in `Arc`, additional steps occur:
+OpenFang 组织为一个 Cargo 工作区，包含 14 个 crate（13 个代码 crate + xtask）。依赖关系向下流动（下层 crate 不依赖于其上层的任何内容）。
 
 ```
-15. Set self-handle (weak Arc reference for trigger dispatch)
+openfang-cli            CLI 接口，守护进程自动检测，MCP 服务器
+    |
+openfang-desktop        Tauri 2.0 桌面应用（WebView + 系统托盘）
+    |
+openfang-api            REST/WS/SSE API 服务器 (Axum 0.8)，76 个端点
+    |
+openfang-kernel         内核：组装所有子系统、工作流引擎、RBAC、计量
+    |
+    +-- openfang-runtime    Agent 循环，3 个 LLM 驱动，23 个工具，WASM 沙箱，MCP，A2A
+    +-- openfang-channels   40 个通道适配器，桥接器，格式化器，限流器
+    +-- openfang-wire       基于 HMAC-SHA256 认证的 OFP 点对点网络
+    +-- openfang-migrate    迁移引擎（OpenClaw YAML -> TOML）
+    +-- openfang-skills     60 个捆绑技能，FangHub 市场，ClawHub 客户端
+    |
+openfang-memory         SQLite 内存底层，会话，语义搜索，用量追踪
+    |
+openfang-types          共享类型：Agent、能力、事件、内存、消息、工具、配置、
+                        污点、清单签名、模型目录、MCP/A2A 配置、Web 配置
+```
 
-16. Connect to MCP servers
-    - Background connect to configured MCP servers (stdio/SSE)
-    - Namespace tools as mcp_{server}_{tool}
-    - Store connections in kernel.mcp_connections
+### Crate 职责
 
-17. Start heartbeat monitor
-    - Background tokio task for agent health checks
-    - Publishes HealthCheckFailed events on anomalies
+| Crate | 描述 |
+|-------|------|
+| **openfang-types** | 所有 crate 使用的核心类型定义。定义了 `AgentManifest`、`AgentId`、`Capability`、`Event`、`ToolDefinition`、`KernelConfig`、`OpenFangError`、污点追踪（`TaintLabel`、`TaintSet`）、Ed25519 清单签名、模型目录类型（`ModelCatalogEntry`、`ProviderInfo`、`ModelTier`）、工具兼容性映射（21 个 OpenClaw 到 OpenFang 的映射）、MCP/A2A 配置类型以及 Web 配置类型。所有配置结构体均使用 `#[serde(default)]` 以实现前向兼容的 TOML 解析。 |
+| **openfang-memory** | 基于 SQLite 的内存底层（schema v5）。使用 `Arc<Mutex<Connection>>` 配合 `spawn_blocking` 实现异步桥接。提供结构化 KV 存储、带向量嵌入的语义搜索、知识图谱（实体和关系）、会话管理、任务板、用量事件持久化（`usage_events` 表，`UsageStore`），以及用于跨通道内存的规范化会话。包含五个 schema 版本：V1 核心、V2 协作、V3 嵌入、V4 用量、V5 规范化会话。 |
+| **openfang-runtime** | Agent 执行引擎。包含 Agent 循环（`run_agent_loop`、`run_agent_loop_streaming`）、3 个原生 LLM 驱动（Anthropic、Gemini、兼容 20 个提供商的 OpenAI 兼容驱动）、23 个内置工具、WASM 沙箱（Wasmtime，配备燃料+纪元双计量）、MCP 客户端/服务器（基于 stdio/SSE 的 JSON-RPC 2.0）、A2A 协议（AgentCard、任务管理）、搜索引擎（4 个提供商：Tavily/Brave/Perplexity/DuckDuckGo）、带 SSRF 保护的网页抓取、循环防护（基于 SHA256 的工具循环检测）、会话修复（历史验证）、LLM 会话压缩器（块感知）、Merkle 哈希链审计追踪以及嵌入驱动。定义了 `KernelHandle` trait，支持无循环 crate 依赖的跨 Agent 工具调用。 |
+| **openfang-kernel** | 中央协调器。`OpenFangKernel` 组装所有子系统：`AgentRegistry`、`AgentScheduler`、`CapabilityManager`、`EventBus`、`Supervisor`、`WorkflowEngine`、`TriggerEngine`、`BackgroundExecutor`、`WasmSandbox`、`ModelCatalog`、`MeteringEngine`、`ModelRouter`、`AuthManager`（RBAC）、`HeartbeatMonitor`、`SetupWizard`、`SkillRegistry`、MCP 连接和 `WebToolsContext`。实现了用于跨 Agent 操作的 `KernelHandle`。处理 Agent 的生成/终止、消息分发、工作流执行、触发器评估、能力继承验证以及带状态持久化的优雅关闭。 |
+| **openfang-api** | 基于 Axum 0.8 构建的 HTTP API 服务器，提供 76 个端点。包含用于 agents、workflows、triggers、memory、channels、templates、models、providers、skills、ClawHub、MCP、health、status、version 和 shutdown 的路由。WebSocket 处理器支持实时 Agent 聊天与流式传输。SSE 端点用于流式响应。兼容 OpenAI 的端点（`POST /v1/chat/completions`、`GET /v1/models`）。A2A 端点（`/.well-known/agent.json`、`/a2a/*`）。中间件：Bearer token 认证、请求 ID 注入、结构化请求日志、GCRA 限流器（成本感知）、安全头（CSP、X-Frame-Options 等）、健康端点信息脱敏。 |
+| **openfang-channels** | 包含 40 个适配器的通道桥接层。每个适配器实现 `ChannelAdapter` trait。包括：Telegram、Discord、Slack、WhatsApp、Signal、Matrix、Email、SMS、Webhook、Teams、Mattermost、IRC、Google Chat、Twitch、Rocket.Chat、Zulip、XMPP、LINE、Viber、Messenger、Reddit、Mastodon、Bluesky、Feishu、Revolt、Nextcloud、Guilded、Keybase、Threema、Nostr、Webex、Pumble、Flock、Twist、Mumble、DingTalk、Discourse、Gitter、Ntfy、Gotify、LinkedIn。特性：用于消息路由的 `AgentRouter`、用于生命周期协调的 `BridgeManager`、`ChannelRateLimiter`（基于每个用户的 DashMap 追踪）、`formatter.rs`（Markdown 到 TelegramHTML/SlackMrkdwn/PlainText 的转换）、`ChannelOverrides`（模型/系统提示/私信策略/群组策略/限流/线程/输出格式）、私信/群组策略实施。 |
+| **openfang-wire** | 用于点对点 Agent 通信的 OpenFang 协议（OFP）。基于 TCP 的 JSON 帧消息，采用 HMAC-SHA256 双向认证（随机数 + 通过 `subtle` 实现的常量时间验证）。`PeerNode` 监听连接并管理对等节点。`PeerRegistry` 追踪已知的远程节点及其 Agent。 |
+| **openfang-cli** | 基于 Clap 的 CLI。支持所有命令：`init`、`start`、`status`、`doctor`、`agent spawn/list/chat/kill`、`workflow list/create/run`、`trigger list/create/delete`、`migrate`、`skill install/list/remove/search/create`、`channel list/setup/test/enable/disable`、`config show/edit`、`chat`、`mcp`。守护进程自动检测：检查 `~/.openfang/daemon.json` 和健康 ping；如果守护进程运行则使用 HTTP，否则回退到启动进程内内核。内置 MCP 服务器模式。 |
+| **openfang-desktop** | Tauri 2.0 原生桌面应用程序。在进程内启动内核，在后台线程上运行 axum 服务器，并将 WebView 指向 `http://127.0.0.1:{random_port}`。特性：系统托盘（显示/浏览器/状态/退出）、单实例强制、桌面通知、关闭时隐藏到托盘。IPC 命令：`get_port`、`get_status`。通过 `#[cfg(desktop)]` 保护，支持移动端就绪。 |
+| **openfang-migrate** | 迁移引擎。支持 OpenClaw（`~/.openclaw/`）。将 YAML 配置转换为 TOML，映射工具名称，映射提供商名称，导入 Agent 清单，复制内存文件，转换通道配置。生成包含导入项、跳过项和警告的 `MigrationReport`。 |
+| **openfang-skills** | 用于可插拔工具包的技能系统。包含 60 个通过 `include_str!()` 编译的捆绑技能。技能由 `skill.toml` 和 Python/WASM/Node.js/仅提示词代码组成。`SkillManifest` 定义元数据、运行时配置、提供的工具和要求。`SkillRegistry` 管理已安装和捆绑的技能。`FangHubClient` 连接到 FangHub 市场。`ClawHubClient` 连接到 clawhub.ai 以进行跨生态系统技能发现。`SKILL.md` 解析器用于 OpenClaw 兼容性（YAML 前置元数据 + Markdown 正文）。`SkillVerifier` 具有 SHA256 验证。提示注入扫描器（`scan_prompt_content()`）检测覆盖尝试、数据外泄和 shell 引用。 |
+| **xtask** | 构建自动化任务（cargo-xtask 模式）。 |
 
-18. Start background agent loops (continuous, periodic, proactive)
+---
+
+## 内核启动序列
+
+当调用 `OpenFangKernel::boot_with_config()` 时（由守护进程或 CLI/桌面应用在进程内调用），执行以下序列：
+
+```
+1. 加载配置
+   - 读取 ~/.openfang/config.toml（或指定路径）
+   - 应用 #[serde(default)] 默认值以填充缺失字段
+   - 验证配置并记录警告（如缺失 API 密钥等）
+
+2. 创建数据目录
+   - 确保 ~/.openfang/data/ 目录存在
+
+3. 初始化内存底层
+   - 打开 SQLite 数据库（openfang.db）
+   - 运行 schema 迁移（至 v5）
+   - 设置内存衰减率
+
+4. 初始化 LLM 驱动
+   - 从环境变量读取 API 密钥
+   - 为配置的提供商创建驱动
+   - 验证驱动配置
+
+5. 初始化模型目录
+   - 构建 ModelCatalog，包含 51 个内置模型、20+ 个别名、20 个提供商
+   - 运行 detect_auth() 检查环境变量是否存在（绝不读取密钥本身）
+   - 存储为 kernel.model_catalog
+
+6. 初始化计量引擎
+   - 创建带有成本目录的 MeteringEngine（20+ 个模型系列）
+   - 连接到模型目录作为定价源
+
+7. 初始化模型路由器
+   - 创建带有 TaskComplexity 评分的 ModelRouter
+   - 验证配置的模型并解析别名
+
+8. 初始化核心子系统
+   - AgentRegistry（基于 DashMap 的并发 Agent 存储）
+   - CapabilityManager（基于 DashMap 的能力授予）
+   - EventBus（异步广播通道）
+   - AgentScheduler（每个 Agent 的配额追踪，每小时窗口重置）
+   - Supervisor（健康监控，恐慌/重启计数器）
+   - WorkflowEngine（工作流注册和执行，运行上限 200）
+   - TriggerEngine（事件模式匹配）
+   - BackgroundExecutor（连续/周期性 Agent 循环）
+   - WasmSandbox（Wasmtime 引擎，燃料+纪元双计量）
+
+9. 初始化 RBAC 认证管理器
+   - 创建带有 UserRole 层次结构的 AuthManager
+   - 设置通道身份解析
+
+10. 初始化技能注册表
+    - 通过 parse_bundled() 加载 60 个捆绑技能
+    - 从磁盘加载用户安装的技能
+    - 将技能工具接入 tool_runner 的备用链
+    - 将仅提示词技能上下文注入系统提示
+
+11. 初始化 Web 工具上下文
+    - 创建 WebSearchEngine（4 提供商级联：Tavily->Brave->Perplexity->DDG）
+    - 创建 WebFetchEngine（受 SSRF 保护）
+    - 打包为 WebToolsContext
+
+12. 恢复持久化的 Agent
+    - 从 SQLite 加载所有 Agent
+    - 在内存中重新注册（registry、capabilities、scheduler）
+    - 设置状态为 Running
+
+13. 发布 KernelStarted 事件
+
+14. 返回内核实例
+```
+
+当守护进程将内核包装在 `Arc` 中时，会执行额外步骤：
+
+```
+15. 设置自身句柄（用于触发器调度的弱 Arc 引用）
+
+16. 连接到 MCP 服务器
+    - 后台连接到配置的 MCP 服务器（stdio/SSE）
+    - 将工具命名空间化为 mcp_{server}_{tool}
+    - 将连接存储在 kernel.mcp_connections 中
+
+17. 启动心跳监控器
+    - 用于 Agent 健康检查的后台 tokio 任务
+    - 在异常时发布 HealthCheckFailed 事件
+
+18. 启动后台 Agent 循环（连续、周期性、主动）
 ```
 
 ---
 
-## Agent Lifecycle
+## Agent 生命周期
 
-### States
+### 状态
 
 ```
-    spawn                    message/tick              kill
-      |                         |                       |
-      v                         v                       v
-  [Running] <------------> [Running] ---------> [Terminated]
+    生成                    消息/周期                    终止
+      |                         |                         |
+      v                         v                         v
+  [运行中] <------------> [运行中] ---------> [已终止]
       |                                              ^
-      |          shutdown                            |
-      +----------> [Suspended] ---------------------+
-                      |          reboot/restore
-                      +------> [Running]
+      |          关闭                                 |
+      +----------> [已暂停] -------------------------+
+                      |          重启/恢复
+                      +------> [运行中]
 ```
 
-- **Running**: Agent is active and can receive messages.
-- **Suspended**: Agent is paused (e.g., during daemon shutdown). Persisted to SQLite for restore on next boot.
-- **Terminated**: Agent has been killed. Removed from registry and persistent storage.
+- **运行中**: Agent 处于活动状态，可以接收消息。
+- **已暂停**: Agent 已暂停（例如在守护进程关闭期间）。持久化到 SQLite，以便下次启动时恢复。
+- **已终止**: Agent 已被终止。从注册表和持久化存储中移除。
 
-### Spawn Flow
+### 生成流程
 
-1. Generate new `AgentId` (UUID v4) and `SessionId`.
-2. Create a session in the memory substrate.
-3. Parse the manifest and extract capabilities.
-4. Validate capability inheritance (`validate_capability_inheritance()` prevents privilege escalation).
-5. Grant capabilities via `CapabilityManager`.
-6. Register with the `AgentScheduler` (quota tracking).
-7. Create `AgentEntry` and register in `AgentRegistry`.
-8. Persist to SQLite via `memory.save_agent()`.
-9. If agent has a parent, update parent's children list.
-10. Register proactive triggers (if schedule mode is `Proactive`).
-11. Publish `Lifecycle::Spawned` event and evaluate triggers.
+1. 生成新的 `AgentId`（UUID v4）和 `SessionId`。
+2. 在内存底层中创建会话。
+3. 解析清单并提取能力。
+4. 验证能力继承（`validate_capability_inheritance()` 防止权限提升）。
+5. 通过 `CapabilityManager` 授予能力。
+6. 向 `AgentScheduler` 注册（配额追踪）。
+7. 创建 `AgentEntry` 并在 `AgentRegistry` 中注册。
+8. 通过 `memory.save_agent()` 持久化到 SQLite。
+9. 如果 Agent 有父级，更新父级的子级列表。
+10. 注册主动触发器（如果调度模式为 `Proactive`）。
+11. 发布 `Lifecycle::Spawned` 事件并评估触发器。
 
-### Message Flow
+### 消息流程
 
-1. **RBAC check**: `AuthManager` resolves channel identity and checks user role permissions.
-2. **Channel policy check**: `ChannelBridgeHandle.authorize_channel_user()` enforces DM/group policy.
-3. **Quota check**: `AgentScheduler` verifies the agent has not exceeded its token-per-hour limit.
-4. **Entry lookup**: Fetch `AgentEntry` from the registry.
-5. **Module dispatch**: Based on `manifest.module`:
-   - `builtin:chat` or unrecognized: LLM agent loop
-   - `wasm:path/to/module.wasm`: WASM sandbox execution
-   - `python:path/to/script.py`: Python subprocess execution (env_clear() + selective vars)
-6. **LLM agent loop** (for `builtin:chat`):
-   a. Load or create session from memory.
-   b. Load canonical context summary (cross-channel memory) into system prompt.
-   c. Append stability guidelines to system prompt.
-   d. Resolve LLM driver (per-agent override or kernel default).
-   e. Gather available tools (filtered by capabilities + skill tools + MCP tools).
-   f. Initialize loop guard (tool loop detection).
-   g. Run session repair (validate and fix message history).
-   h. Run iterative loop: send messages to LLM, execute tool calls, accumulate results.
-   i. Auto-compact session if threshold exceeded (block-aware compaction).
-   j. Save updated session and canonical session back to memory.
-7. **Cost estimation**: `MeteringEngine.estimate_cost_with_catalog()` computes cost in USD.
-8. **Record usage**: Update quota tracking with token counts; persist usage event.
-9. **Return result**: `AgentLoopResult` with response text, token usage, iteration count, and `cost_usd`.
+1. **RBAC 检查**：`AuthManager` 解析通道身份并检查用户角色权限。
+2. **通道策略检查**：`ChannelBridgeHandle.authorize_channel_user()` 执行私信/群组策略。
+3. **配额检查**：`AgentScheduler` 验证 Agent 未超过其每小时 token 限额。
+4. **条目查找**：从注册表中获取 `AgentEntry`。
+5. **模块分发**：基于 `manifest.module`：
+   - `builtin:chat` 或无法识别：LLM Agent 循环
+   - `wasm:path/to/module.wasm`：WASM 沙箱执行
+   - `python:path/to/script.py`：Python 子进程执行（env_clear() + 选择性变量）
+6. **LLM Agent 循环**（针对 `builtin:chat`）：
+   a. 从内存加载或创建会话。
+   b. 将规范化上下文摘要（跨通道内存）加载到系统提示中。
+   c. 将稳定性指南附加到系统提示。
+   d. 解析 LLM 驱动（按 Agent 覆盖或内核默认）。
+   e. 收集可用工具（按能力过滤 + 技能工具 + MCP 工具）。
+   f. 初始化循环防护（工具循环检测）。
+   g. 运行会话修复（验证并修复消息历史）。
+   h. 运行迭代循环：向 LLM 发送消息，执行工具调用，累积结果。
+   i. 如果超过阈值，自动压缩会话（块感知压缩）。
+   j. 将更新后的会话和规范化会话保存回内存。
+7. **成本估算**：`MeteringEngine.estimate_cost_with_catalog()` 以美元计算成本。
+8. **记录用量**：使用 token 计数更新配额追踪；持久化用量事件。
+9. **返回结果**：`AgentLoopResult`，包含响应文本、token 使用量、迭代次数和 `cost_usd`。
 
-### Kill Flow
+### 终止流程
 
-1. Check caller has `AgentKill(target_name)` capability.
-2. Remove from `AgentRegistry`.
-3. Stop background loops via `BackgroundExecutor`.
-4. Unregister from `AgentScheduler`.
-5. Revoke all capabilities.
-6. Unsubscribe from `EventBus`.
-7. Remove triggers.
-8. Remove from persistent storage (SQLite).
-
----
-
-## Agent Loop Stability
-
-The agent loop includes multiple hardening layers to prevent runaway behavior:
-
-### Loop Guard
-
-`LoopGuard` detects when an agent is stuck calling the same tool with the same parameters. Uses SHA256 hashing of `(tool_name, params)` to identify repetition.
-
-- **Warn threshold** (default 3): Logs a warning and injects a hint to the LLM.
-- **Block threshold** (default 5): Refuses the tool call and returns an error to the LLM.
-- **Circuit breaker** (default 30): Terminates the agent loop entirely.
-
-Configured via `LoopGuardConfig`.
-
-### Session Repair
-
-`validate_and_repair()` runs before each agent loop iteration to ensure message history consistency:
-
-- Drops orphaned `ToolResult` messages (no matching `ToolUse`).
-- Removes empty messages.
-- Merges consecutive same-role messages.
-
-### Tool Result Truncation
-
-`truncate_tool_result()` enforces a 50,000 character hard cap on tool output. Truncated results include a marker showing the original size.
-
-### Tool Timeout
-
-All tool executions are wrapped in a universal 60-second `tokio::time::timeout`. Tools that exceed this limit return a timeout error to the LLM rather than hanging indefinitely.
-
-### Max Continuations
-
-`MAX_CONTINUATIONS = 3` prevents infinite "Please continue" loops. After 3 continuation attempts, the agent returns its partial response rather than requesting another round.
-
-### Inter-Agent Depth Limit
-
-`MAX_AGENT_CALL_DEPTH = 5` enforced via `tokio::task_local!` in the tool runner. Prevents unbounded recursive agent-to-agent calls.
-
-### Stability Guidelines
-
-`STABILITY_GUIDELINES` are appended to every agent's system prompt. These contain anti-loop and anti-retry behavioral rules that the LLM follows to avoid degenerate patterns.
-
-### Block-Aware Compaction
-
-The session compactor handles all content block types (Text, ToolUse, ToolResult, Image) rather than assuming text-only messages. Auto-compaction triggers when the session exceeds the configured threshold (default 80% of context window), keeping the most recent messages (default 20).
+1. 检查调用者是否具有 `AgentKill(target_name)` 能力。
+2. 从 `AgentRegistry` 中移除。
+3. 通过 `BackgroundExecutor` 停止后台循环。
+4. 从 `AgentScheduler` 注销。
+5. 撤销所有能力。
+6. 从 `EventBus` 取消订阅。
+7. 移除触发器。
+8. 从持久化存储（SQLite）中移除。
 
 ---
 
-## Memory Substrate
+## Agent 循环稳定性
 
-The memory substrate (`openfang-memory`) provides six layers of storage:
+Agent 循环包含多个加固层，以防止失控行为：
 
-### 1. Structured KV Store
+### 循环防护
 
-Per-agent key-value storage backed by SQLite. Keys are strings, values are JSON. Used by the `memory_store` and `memory_recall` tools.
+`LoopGuard` 检测到 Agent 反复调用相同参数的同个工具时进行干预。使用 `(tool_name, params)` 的 SHA256 哈希来识别重复。
 
-A shared memory namespace (fixed agent ID `00000000-...01`) enables cross-agent data sharing.
+- **警告阈值**（默认 3）：记录警告并向 LLM 注入提示。
+- **阻断阈值**（默认 5）：拒绝工具调用并向 LLM 返回错误。
+- **熔断器**（默认 30）：完全终止 Agent 循环。
+
+通过 `LoopGuardConfig` 配置。
+
+### 会话修复
+
+`validate_and_repair()` 在每个 Agent 循环迭代前运行，确保消息历史的一致性：
+
+- 丢弃孤立的 `ToolResult` 消息（无匹配的 `ToolUse`）。
+- 移除空消息。
+- 合并连续的同角色消息。
+
+### 工具结果截断
+
+`truncate_tool_result()` 对工具输出强制实施 50,000 字符的硬性上限。截断的结果包含显示原始大小的标记。
+
+### 工具超时
+
+所有工具执行都包装在通用的 60 秒 `tokio::time::timeout` 中。超出此限制的工具将向 LLM 返回超时错误，而不是无限期挂起。
+
+### 最大延续次数
+
+`MAX_CONTINUATIONS = 3` 防止无限的“请继续”循环。在 3 次继续尝试后，Agent 返回其部分响应，而不是请求另一轮。
+
+### Agent 间调用深度限制
+
+`MAX_AGENT_CALL_DEPTH = 5` 通过工具运行器中的 `tokio::task_local!` 强制执行。防止无界的递归 Agent 间调用。
+
+### 稳定性指南
+
+`STABILITY_GUIDELINES` 会附加到每个 Agent 的系统提示中。其中包含 LLM 遵循的防循环和防重试行为规则，以避免退化模式。
+
+### 块感知压缩
+
+会话压缩器处理所有内容块类型（文本、工具使用、工具结果、图像），而非假设纯文本消息。当会话超过配置的阈值（默认为上下文窗口的 80%）时，自动压缩触发，保留最近的消息（默认为 20 条）。
+
+---
+
+## 内存底层
+
+内存底层（`openfang-memory`）提供六个存储层：
+
+### 1. 结构化 KV 存储
+
+基于 SQLite 的每个 Agent 键值存储。键为字符串，值为 JSON。由 `memory_store` 和 `memory_recall` 工具使用。
+
+一个共享的内存命名空间（固定的 Agent ID `00000000-...01`）支持跨 Agent 数据共享。
 
 ```
 agent_id | key         | value
@@ -295,40 +295,40 @@ uuid-b   | state       | {"step": 3}
 shared   | project     | {"name": "foo"}
 ```
 
-### 2. Semantic Search
+### 2. 语义搜索
 
-Vector embeddings for similarity-based memory retrieval. Documents are embedded using the configured embedding driver and stored with their vectors. Queries are embedded at search time and matched by cosine similarity.
+用于基于相似度的内存检索的向量嵌入。文档使用配置的嵌入驱动进行嵌入，并与向量一起存储。查询在搜索时嵌入，并通过余弦相似度进行匹配。
 
-### 3. Knowledge Graph
+### 3. 知识图谱
 
-Entity-relation storage for structured knowledge. Agents can store entities (with types and properties) and relations between them. Supports graph traversal queries.
+用于结构化知识的实体-关系存储。Agent 可以存储实体（带类型和属性）以及它们之间的关系。支持图遍历查询。
 
-### 4. Session Manager
+### 4. 会话管理器
 
-Conversation history storage. Each agent has a session containing its message history (user, assistant, tool use, tool result, image). Sessions track context window token counts. Sessions are persisted to SQLite and restored on kernel reboot.
+对话历史存储。每个 Agent 都有一个包含其消息历史（用户、助手、工具使用、工具结果、图像）的会话。会话跟踪上下文窗口 token 计数。会话持久化到 SQLite，并在内核重启时恢复。
 
-### 5. Task Board
+### 5. 任务板
 
-A shared task queue for multi-agent collaboration:
-- `task_post`: Create a task with title, description, and optional assignee.
-- `task_claim`: Claim the next available task.
-- `task_complete`: Mark a task as done with a result.
-- `task_list`: List tasks filtered by status (pending, claimed, completed).
+用于多 Agent 协作的共享任务队列：
+- `task_post`：创建包含标题、描述和可选分配人的任务。
+- `task_claim`：认领下一个可用任务。
+- `task_complete`：完成任务并标记结果。
+- `task_list`：按状态（待处理、已认领、已完成）列出任务。
 
-### 6. Usage and Canonical Sessions
+### 6. 用量和规范化会话
 
-- **Usage tracking**: `usage_events` table persists token counts, cost estimates, and model usage per agent. `UsageStore` provides query and aggregation APIs.
-- **Canonical sessions**: Cross-channel memory. `CanonicalSession` tracks a user's conversation context across multiple channels. Compaction produces summaries that are injected into system prompts. Stored in `canonical_sessions` table (schema v5).
+- **用量追踪**：`usage_events` 表持久化每个 Agent 的 token 计数、成本估算和模型用量。`UsageStore` 提供查询和聚合 API。
+- **规范化会话**：跨通道内存。`CanonicalSession` 跨多个通道追踪用户的对话上下文。压缩产生摘要，注入系统提示。存储在 `canonical_sessions` 表中（schema v5）。
 
-### SQLite Architecture
+### SQLite 架构
 
-All memory operations go through `Arc<Mutex<Connection>>` with Tokio's `spawn_blocking` for async bridging. This ensures thread safety without requiring an async SQLite driver. Schema migrations run automatically through five versions.
+所有内存操作通过 `Arc<Mutex<Connection>>` 进行，并使用 Tokio 的 `spawn_blocking` 实现异步桥接。这确保了线程安全，而无需异步 SQLite 驱动。Schema 迁移通过五个版本自动运行。
 
 ---
 
-## LLM Driver Abstraction
+## LLM 驱动抽象
 
-The `LlmDriver` trait (`openfang-runtime`) provides a unified interface for all LLM providers:
+`LlmDriver` trait（`openfang-runtime`）为所有 LLM 提供商提供统一接口：
 
 ```rust
 #[async_trait]
@@ -354,128 +354,128 @@ pub trait LlmDriver: Send + Sync {
 }
 ```
 
-### Provider Architecture
+### 提供商架构
 
-Three native driver implementations cover all 20 providers with 51 models:
+三种原生驱动实现覆盖了拥有 51 个模型的 20 个提供商：
 
-1. **AnthropicDriver**: Native Anthropic Messages API. Handles Claude-specific features (content blocks including images, tool use blocks, streaming deltas). Supports `ContentBlock::Image` with media type validation and 5MB cap.
+1. **AnthropicDriver**：原生 Anthropic Messages API。处理 Claude 特定功能（包括图像的内容块、工具使用块、流式 delta）。支持带有媒体类型验证和 5MB 上限的 `ContentBlock::Image`。
 
-2. **GeminiDriver**: Native Google Gemini API (v1beta). Uses `x-goog-api-key` auth, `systemInstruction`, `functionDeclarations`, `streamGenerateContent?alt=sse`. Maps Gemini function call responses to the unified `ToolUse` stop reason.
+2. **GeminiDriver**：原生 Google Gemini API（v1beta）。使用 `x-goog-api-key` 认证、`systemInstruction`、`functionDeclarations`、`streamGenerateContent?alt=sse`。将 Gemini 函数调用响应映射到统一的 `ToolUse` 停止原因。
 
-3. **OpenAiCompatDriver**: OpenAI-compatible Chat Completions API. Works with any provider that implements the OpenAI API format. Configured with different base URLs per provider. Covers 18+ providers including OpenAI, DeepSeek, Groq, Mistral, Together, and local runners.
+3. **OpenAiCompatDriver**：兼容 OpenAI 的 Chat Completions API。适用于任何实现 OpenAI API 格式的提供商。可按提供商配置不同的基础 URL。覆盖 18+ 个提供商，包括 OpenAI、DeepSeek、Groq、Mistral、Together 以及本地运行器。
 
-### Provider Configuration
+### 提供商配置
 
-| Provider | Driver | Base URL | Key Required |
-|----------|--------|----------|--------------|
-| `anthropic` | Anthropic | `https://api.anthropic.com` | Yes |
-| `gemini` | Gemini | `https://generativelanguage.googleapis.com` | Yes |
-| `openai` | OpenAI-compat | `https://api.openai.com` | Yes |
-| `deepseek` | OpenAI-compat | `https://api.deepseek.com` | Yes |
-| `groq` | OpenAI-compat | `https://api.groq.com/openai` | Yes |
-| `openrouter` | OpenAI-compat | `https://openrouter.ai/api` | Yes |
-| `mistral` | OpenAI-compat | `https://api.mistral.ai` | Yes |
-| `together` | OpenAI-compat | `https://api.together.xyz` | Yes |
-| `fireworks` | OpenAI-compat | `https://api.fireworks.ai/inference` | Yes |
-| `perplexity` | OpenAI-compat | `https://api.perplexity.ai` | Yes |
-| `cohere` | OpenAI-compat | `https://api.cohere.ai` | Yes |
-| `ai21` | OpenAI-compat | `https://api.ai21.com` | Yes |
-| `cerebras` | OpenAI-compat | `https://api.cerebras.ai` | Yes |
-| `sambanova` | OpenAI-compat | `https://api.sambanova.ai` | Yes |
-| `huggingface` | OpenAI-compat | `https://api-inference.huggingface.co` | Yes |
-| `xai` | OpenAI-compat | `https://api.x.ai` | Yes |
-| `replicate` | OpenAI-compat | `https://api.replicate.com` | Yes |
-| `ollama` | OpenAI-compat | `http://localhost:11434` | No |
-| `vllm` | OpenAI-compat | `http://localhost:8000` | No |
-| `lmstudio` | OpenAI-compat | `http://localhost:1234` | No |
+| 提供商 | 驱动 | 基础 URL | 是否需要密钥 |
+|--------|------|----------|--------------|
+| `anthropic` | Anthropic | `https://api.anthropic.com` | 是 |
+| `gemini` | Gemini | `https://generativelanguage.googleapis.com` | 是 |
+| `openai` | OpenAI-compat | `https://api.openai.com` | 是 |
+| `deepseek` | OpenAI-compat | `https://api.deepseek.com` | 是 |
+| `groq` | OpenAI-compat | `https://api.groq.com/openai` | 是 |
+| `openrouter` | OpenAI-compat | `https://openrouter.ai/api` | 是 |
+| `mistral` | OpenAI-compat | `https://api.mistral.ai` | 是 |
+| `together` | OpenAI-compat | `https://api.together.xyz` | 是 |
+| `fireworks` | OpenAI-compat | `https://api.fireworks.ai/inference` | 是 |
+| `perplexity` | OpenAI-compat | `https://api.perplexity.ai` | 是 |
+| `cohere` | OpenAI-compat | `https://api.cohere.ai` | 是 |
+| `ai21` | OpenAI-compat | `https://api.ai21.com` | 是 |
+| `cerebras` | OpenAI-compat | `https://api.cerebras.ai` | 是 |
+| `sambanova` | OpenAI-compat | `https://api.sambanova.ai` | 是 |
+| `huggingface` | OpenAI-compat | `https://api-inference.huggingface.co` | 是 |
+| `xai` | OpenAI-compat | `https://api.x.ai` | 是 |
+| `replicate` | OpenAI-compat | `https://api.replicate.com` | 是 |
+| `ollama` | OpenAI-compat | `http://localhost:11434` | 否 |
+| `vllm` | OpenAI-compat | `http://localhost:8000` | 否 |
+| `lmstudio` | OpenAI-compat | `http://localhost:1234` | 否 |
 
-### Per-Agent Driver Resolution
+### 按 Agent 的驱动解析
 
-Each agent can override the kernel's default provider:
+每个 Agent 可以覆盖内核的默认提供商：
 
 ```toml
 [model]
-provider = "openai"                   # Different from kernel default
+provider = "openai"                   # 与内核默认不同
 model = "gpt-4o"
-api_key_env = "OPENAI_API_KEY"        # Custom key env var
-base_url = "https://custom.api.com"   # Optional custom endpoint
+api_key_env = "OPENAI_API_KEY"        # 自定义密钥环境变量
+base_url = "https://custom.api.com"   # 可选的自定义端点
 ```
 
-When resolving the driver for an agent:
-1. If the agent uses the same provider as the kernel default (and no custom key/URL), reuse the kernel's shared driver instance.
-2. Otherwise, create a dedicated driver for that agent.
+为 Agent 解析驱动时：
+1. 如果 Agent 使用与内核默认相同的提供商（且没有自定义密钥/URL），则重用内核的共享驱动实例。
+2. 否则，为该 Agent 创建专用驱动。
 
-### Retry and Rate Limiting
+### 重试和限流
 
-LLM calls use exponential backoff for rate-limited (429) and overloaded (529) responses. The retry logic is built into the driver layer. All API key fields use `Zeroizing<String>` for automatic memory wipe on drop.
-
----
-
-## Model Catalog
-
-The `ModelCatalog` (`openfang-runtime/src/model_catalog.rs`) provides a registry of all known models, providers, and aliases.
-
-### Registry Contents
-
-- **51 builtin models** across 20+ model families (Claude, GPT, Gemini, DeepSeek, Llama, Mixtral, Command, Jamba, Grok, etc.)
-- **20+ aliases** for convenience (e.g., `claude` -> `claude-sonnet-4-20250514`, `grok` -> `grok-2`)
-- **20 providers** with authentication status detection
-
-### Types
-
-- `ModelCatalogEntry`: Model ID, display name, provider, tier, context window, cost rates.
-- `ProviderInfo`: Provider name, driver type, base URL, key env var, auth status.
-- `ModelTier`: Frontier, Smart, Balanced, Fast (maps to cost and capability tiers).
-- `AuthStatus`: Detected, NotDetected (based on env var presence without reading secrets).
-
-### Integration Points
-
-- **Metering**: `estimate_cost_with_catalog()` uses catalog entries as the pricing source.
-- **Router**: `ModelRouter.validate_models()` and `resolve_aliases()` reference the catalog.
-- **API**: 4 endpoints (`/api/models`, `/api/models/{id}`, `/api/models/aliases`, `/api/providers`).
-- **Channels**: `/models` and `/providers` chat commands via `ChannelBridgeHandle`.
+LLM 调用对限流（429）和过载（529）响应使用指数退避重试。重试逻辑内置于驱动层。所有 API 密钥字段使用 `Zeroizing<String>` 以在释放时自动擦除内存。
 
 ---
 
-## Capability-Based Security Model
+## 模型目录
 
-Every agent operation is subject to capability checks. Capabilities are declared in the agent manifest and enforced at runtime.
+`ModelCatalog`（`openfang-runtime/src/model_catalog.rs`）提供所有已知模型、提供商和别名的注册表。
 
-### Capability Types
+### 目录内容
+
+- **51 个内置模型**，跨越 20+ 个模型系列（Claude、GPT、Gemini、DeepSeek、Llama、Mixtral、Command、Jamba、Grok 等）
+- **20+ 个别名**，方便使用（例如 `claude` -> `claude-sonnet-4-20250514`、`grok` -> `grok-2`）
+- **20 个提供商**，带有认证状态检测
+
+### 类型
+
+- `ModelCatalogEntry`：模型 ID、显示名称、提供商、层级、上下文窗口、成本费率。
+- `ProviderInfo`：提供商名称、驱动类型、基础 URL、密钥环境变量、认证状态。
+- `ModelTier`：前沿、智能、均衡、快速（映射到成本和能力层级）。
+- `AuthStatus`：已检测、未检测（基于环境变量存在性，不读取密钥本身）。
+
+### 集成点
+
+- **计量**：`estimate_cost_with_catalog()` 使用目录条目作为定价源。
+- **路由器**：`ModelRouter.validate_models()` 和 `resolve_aliases()` 引用目录。
+- **API**：4 个端点（`/api/models`、`/api/models/{id}`、`/api/models/aliases`、`/api/providers`）。
+- **通道**：通过 `ChannelBridgeHandle` 提供 `/models` 和 `/providers` 聊天命令。
+
+---
+
+## 基于能力的安全模型
+
+每个 Agent 操作都需经过能力检查。能力在 Agent 清单中声明，并在运行时强制执行。
+
+### 能力类型
 
 ```rust
 pub enum Capability {
-    // Tool access
-    ToolInvoke(String),       // Access to a specific tool (e.g., "file_read")
-    ToolAll,                  // Access to all tools
+    // 工具访问
+    ToolInvoke(String),       // 访问特定工具（例如 "file_read"）
+    ToolAll,                  // 访问所有工具
 
-    // Memory access
-    MemoryRead(String),       // Read scope (e.g., "*", "self.*")
-    MemoryWrite(String),      // Write scope
+    // 内存访问
+    MemoryRead(String),       // 读取范围（例如 "*"、"self.*"）
+    MemoryWrite(String),      // 写入范围
 
-    // Network access
-    NetConnect(String),       // Connect to host (e.g., "api.example.com", "*")
+    // 网络访问
+    NetConnect(String),       // 连接到主机（例如 "api.example.com"、"*"）
 
-    // Agent operations
-    AgentSpawn,               // Can spawn new agents
-    AgentMessage(String),     // Can message agents matching pattern
-    AgentKill(String),        // Can kill agents matching pattern
+    // Agent 操作
+    AgentSpawn,               // 可以生成新 Agent
+    AgentMessage(String),     // 可以向匹配模式的 Agent 发送消息
+    AgentKill(String),        // 可以终止匹配模式的 Agent
 
-    // Shell access
-    ShellExec(String),        // Can execute shell commands matching pattern
+    // Shell 访问
+    ShellExec(String),        // 可以执行匹配模式的 shell 命令
 
-    // OFP networking
-    OfpDiscover,              // Can discover remote peers
-    OfpConnect(String),       // Can connect to specific peers
-    OfpAdvertise,             // Can advertise to peers
+    // OFP 网络
+    OfpDiscover,              // 可以发现远程对等节点
+    OfpConnect(String),       // 可以连接到特定对等节点
+    OfpAdvertise,             // 可以向对等节点广播
 }
 ```
 
-### Capability Inheritance Validation
+### 能力继承验证
 
-`validate_capability_inheritance()` prevents privilege escalation when agents spawn child agents. A child agent can never receive capabilities that its parent does not hold. This is enforced at spawn time before any capabilities are granted.
+`validate_capability_inheritance()` 防止 Agent 生成子 Agent 时的权限提升。子 Agent 永远不能获得其父 Agent 未持有的能力。这在授予任何能力之前的生成时强制执行。
 
-### Manifest Declaration
+### 清单声明
 
 ```toml
 [capabilities]
@@ -491,212 +491,212 @@ ofp_discover = false
 ofp_connect = []
 ```
 
-### Enforcement Flow
+### 实施流程
 
 ```
-Tool invocation request
+工具调用请求
     |
     v
 CapabilityManager.check(agent_id, ToolInvoke("file_read"))
     |
-    +-- Granted --> Validate path (traversal check) --> Execute tool
+    +-- 已授予 --> 验证路径（遍历检查）--> 执行工具
     |
-    +-- Denied --> Return "Permission denied" error to LLM
+    +-- 被拒绝 --> 向 LLM 返回"权限被拒绝"错误
 ```
 
-The `CapabilityManager` uses a `DashMap<AgentId, Vec<Capability>>` for lock-free concurrent access. Capabilities are granted at spawn time (after inheritance validation) and revoked at kill time.
+`CapabilityManager` 使用 `DashMap<AgentId, Vec<Capability>>` 实现无锁并发访问。能力在生成时授予（经过继承验证后），在终止时撤销。
 
-The tool runner also enforces capabilities by filtering the tool list before passing it to the LLM. If the LLM hallucinates a tool name outside the agent's granted list, the tool runner rejects it with a permission error.
-
----
-
-## Security Hardening
-
-OpenFang implements 16 security systems organized into critical fixes and state-of-the-art defenses:
-
-### Path Traversal Prevention
-
-`safe_resolve_path()` and `safe_resolve_parent()` in WASM host functions prevent directory traversal attacks. Path validation in `tool_runner.rs` (`validate_path`) protects file tools. Capability check runs BEFORE path resolution (deny first, then validate).
-
-### Subprocess Isolation
-
-`subprocess_sandbox.rs` provides a secure execution environment for Python/Node skill runtimes. All subprocess invocations use `cmd.env_clear()` followed by selective environment variable injection, preventing secret leakage.
-
-### SSRF Protection
-
-`is_ssrf_target()` and `is_private_ip()` block requests to private IPs and cloud metadata endpoints (169.254.169.254, etc.). DNS resolution is checked to prevent DNS rebinding attacks. Applied in `host_net_fetch` and `web_fetch.rs`.
-
-### WASM Dual Metering
-
-WASM sandbox uses both Wasmtime fuel metering (instruction count) and epoch interruption (wall-clock timeout via watchdog thread). This prevents both CPU-bound and time-bound runaway modules.
-
-### Merkle Audit Trail
-
-`audit.rs` implements a Merkle hash chain where each audit entry includes a hash of the previous entry. This provides tamper-evident logging of all agent actions.
-
-### Information Flow Taint Tracking
-
-`taint.rs` in `openfang-types` implements taint labels and taint sets. Data from external sources carries taint labels that propagate through operations, enabling information flow analysis.
-
-### Ed25519 Manifest Signing
-
-`manifest_signing.rs` provides Ed25519 digital signatures for agent manifests. Ensures manifest integrity and authenticity.
-
-### OFP HMAC-SHA256 Mutual Auth
-
-Wire protocol authentication uses `hmac_sign(secret, nonce + node_id)` on both handshake sides. Nonce prevents replay attacks. Constant-time verification via the `subtle` crate prevents timing attacks.
-
-### Security Headers Middleware
-
-CSP, X-Frame-Options, X-Content-Type-Options, X-XSS-Protection, Referrer-Policy, and Permissions-Policy headers on all API responses.
-
-### GCRA Rate Limiter
-
-Generic Cell Rate Algorithm with cost-aware token buckets. Per-IP tracking with stale entry cleanup. Configurable burst and sustained rates.
-
-### Health Endpoint Redaction
-
-Public health endpoint (`/api/health`) returns minimal status. Detailed health (`/api/health/detail`) requires authentication and shows database stats, agent counts, and subsystem status.
-
-### Prompt Injection Scanner
-
-`scan_prompt_content()` in the skills crate detects override attempts, data exfiltration patterns, and shell references in skill content. Applied to all bundled and installed skills and to SKILL.md auto-conversion.
-
-### Secret Zeroization
-
-All LLM driver API key fields use `Zeroizing<String>` from the `zeroize` crate. Keys are automatically wiped from memory when the driver is dropped. `Debug` impls on config structs redact secret fields.
-
-### Localhost-Only Fallback
-
-When no API key is configured, the system falls back to localhost-only mode, preventing accidental exposure of unauthenticated endpoints.
-
-### Loop Guard and Session Repair
-
-See [Agent Loop Stability](#agent-loop-stability) above.
-
-### Security Dependencies
-
-`sha2`, `hmac`, `hex`, `subtle`, `ed25519-dalek`, `rand`, `zeroize`, `governor`
+工具运行器还通过在将工具列表传递给 LLM 之前对其进行过滤来强制执行能力。如果 LLM 幻觉出 Agent 授权列表之外的工具名称，工具运行器会以权限错误拒绝它。
 
 ---
 
-## Channel System
+## 安全加固
 
-The channel system (`openfang-channels`) provides 40 adapters for messaging platform integration.
+OpenFang 实现了 16 个安全系统，组织为关键修复和最先进的防御措施：
 
-### Adapter List
+### 路径遍历防护
 
-| Wave | Channels |
-|------|----------|
-| **Original (15)** | Telegram, Discord, Slack, WhatsApp, Signal, Matrix, Email, SMS, Webhook, Teams, Mattermost, IRC, Google Chat, Twitch, Rocket.Chat |
-| **Wave 2 (8)** | Zulip, XMPP, LINE, Viber, Messenger, Reddit, Mastodon, Bluesky |
-| **Wave 3 (8)** | Feishu, Revolt, Nextcloud, Guilded, Keybase, Threema, Nostr, Webex |
-| **Wave 4 (9)** | Pumble, Flock, Twist, Mumble, DingTalk, Discourse, Gitter, Ntfy, Gotify, LinkedIn |
+WASM 主机函数中的 `safe_resolve_path()` 和 `safe_resolve_parent()` 可防止目录遍历攻击。`tool_runner.rs`（`validate_path`）中的路径验证保护文件工具。能力检查在路径解析之前运行（先拒绝，后验证）。
 
-### Channel Features
+### 子进程隔离
 
-- **Channel Overrides**: Per-channel configuration of model, system prompt, DM policy, group policy, rate limit, threading, and output format.
-- **DM/Group Policy**: `DmPolicy` and `GroupPolicy` enums enforce who can interact with agents in direct messages vs. group chats.
-- **Formatter**: `formatter.rs` converts Markdown to platform-specific formats (TelegramHTML, SlackMrkdwn, PlainText).
-- **Rate Limiter**: `ChannelRateLimiter` with per-user DashMap tracking prevents message flooding.
-- **Threading**: `send_in_thread()` trait method for platforms that support threaded conversations.
-- **Chat Commands**: `/models`, `/providers`, `/new`, `/compact`, `/model`, `/stop`, `/usage`, `/think` handled by `ChannelBridgeHandle`.
+`subprocess_sandbox.rs` 为 Python/Node 技能运行时提供安全的执行环境。所有子进程调用使用 `cmd.env_clear()`，后跟选择性环境变量注入，防止密钥泄露。
 
----
+### SSRF 防护
 
-## Skill System
+`is_ssrf_target()` 和 `is_private_ip()` 阻止对私有 IP 和云元数据端点（169.254.169.254 等）的请求。检查 DNS 解析以防止 DNS 重绑定攻击。应用于 `host_net_fetch` 和 `web_fetch.rs`。
 
-The skill system (`openfang-skills`) provides 60 bundled skills and supports external skill installation.
+### WASM 双计量
 
-### Skill Types
+WASM 沙箱同时使用 Wasmtime 燃料计量（指令计数）和纪元中断（通过看门狗线程的挂钟超时）。这可以防止 CPU 密集型和耗时型的失控模块。
 
-- **Python**: Python scripts executed in subprocess sandbox.
-- **Node.js**: Node.js scripts (OpenClaw compatibility).
-- **WASM**: WebAssembly modules executed in the WASM sandbox.
-- **PromptOnly**: Skills that inject context into the LLM system prompt without code execution.
+### Merkle 审计追踪
 
-### Bundled Skills (60)
+`audit.rs` 实现 Merkle 哈希链，其中每个审计条目包含前一个条目的哈希。这为所有 Agent 操作提供了防篡改日志。
 
-Compiled into the binary via `include_str!()` in `bundled.rs`. Three tiers:
+### 信息流污点追踪
 
-- **Tier 1 (8)**: github, docker, web-search, code-reviewer, sql-analyst, git-expert, sysadmin, writing-coach
-- **Tier 2 (6)**: kubernetes, terraform, aws, jira, data-analyst, api-tester
-- **Tier 3 (6)**: pdf-reader, slack-tools, notion, sentry, mongodb, regex-expert
-- **Plus 40 additional skills** added in the expansion phase
+`taint.rs`（`openfang-types`）实现污点标签和污点集。来自外部源的数据携带污点标签，这些标签通过操作传播，从而实现信息流分析。
 
-### Security Pipeline
+### Ed25519 清单签名
 
-All skills pass through a security pipeline before activation:
+`manifest_signing.rs` 为 Agent 清单提供 Ed25519 数字签名。确保清单的完整性和真实性。
 
-1. **SHA256 verification** (`SkillVerifier`): Ensures skill content matches its declared hash.
-2. **Prompt injection scan** (`scan_prompt_content()`): Detects malicious patterns in skill prompts and descriptions.
-3. **Trust boundary markers**: Skill-injected context in system prompts is wrapped with trust boundary markers.
-4. **Subprocess env_clear()**: Skill code execution uses environment isolation.
+### OFP HMAC-SHA256 双向认证
 
-### Ecosystem Bridges
+线路协议认证在双方握手时使用 `hmac_sign(secret, nonce + node_id)`。随机数防止重放攻击。通过 `subtle` crate 进行常量时间验证可防止时序攻击。
 
-- **FangHub**: Native OpenFang marketplace (`FangHubClient`).
-- **ClawHub**: Cross-ecosystem compatibility (`ClawHubClient` connects to clawhub.ai).
-- **SKILL.md Parser**: Auto-converts OpenClaw SKILL.md format (YAML frontmatter + Markdown body) to `skill.toml`.
-- **Tool Compat**: 21 OpenClaw-to-OpenFang tool name mappings in `tool_compat.rs`.
+### 安全头中间件
 
----
+所有 API 响应都包含 CSP、X-Frame-Options、X-Content-Type-Options、X-XSS-Protection、Referrer-Policy 和 Permissions-Policy 头。
 
-## MCP and A2A Protocols
+### GCRA 限流器
 
-### Model Context Protocol (MCP)
+具有成本感知令牌桶的通用信元速率算法。基于每个 IP 的追踪，带有过期条目清理。可配置突发和持续速率。
 
-OpenFang implements both MCP client and server:
+### 健康端点信息脱敏
 
-- **MCP Client** (`mcp.rs`): JSON-RPC 2.0 over stdio or SSE transports. Connects to external MCP servers. Tools are namespaced as `mcp_{server}_{tool}` to prevent collisions. Background connection in `start_background_agents()`.
-- **MCP Server** (`mcp_server.rs`): Exposes OpenFang's 23 built-in tools via the MCP protocol. Enables external tools to use OpenFang as a tool provider.
-- **Configuration**: `KernelConfig.mcp_servers` (Vec of `McpServerConfigEntry` with name, command, args, env, transport).
-- **API**: `/api/mcp/servers` returns configured and connected servers with their tool lists.
+公共健康端点（`/api/health`）返回最少状态信息。详细健康信息（`/api/health/detail`）需要认证，并显示数据库统计、Agent 计数和子系统状态。
 
-### Agent-to-Agent Protocol (A2A)
+### 提示注入扫描器
 
-Google's A2A protocol for inter-system agent communication:
+技能 crate 中的 `scan_prompt_content()` 检测技能内容中的覆盖尝试、数据外泄模式和 shell 引用。应用于所有捆绑和已安装的技能，以及 SKILL.md 自动转换。
 
-- **A2A Server** (`a2a.rs`): Publishes `AgentCard` at `/.well-known/agent.json`. Handles task lifecycle (send, get, cancel).
-- **A2A Client** (`a2a.rs`): Discovers and communicates with remote A2A-compatible agents.
-- **Endpoints**: `/.well-known/agent.json`, `/a2a/agents`, `/a2a/tasks/send`, `/a2a/tasks/{id}`, `/a2a/tasks/{id}/cancel`.
-- **Configuration**: `KernelConfig.a2a` (optional `A2aConfig`).
+### 密钥零化
+
+所有 LLM 驱动 API 密钥字段使用 `zeroize` crate 的 `Zeroizing<String>`。当驱动被释放时，密钥会自动从内存中擦除。配置结构体的 `Debug` 实现会脱敏密钥字段。
+
+### 仅本地回退
+
+当未配置 API 密钥时，系统回退到仅本地模式，防止未经认证的端点意外暴露。
+
+### 循环防护和会话修复
+
+见上文 [Agent 循环稳定性](#agent-循环稳定性)。
+
+### 安全依赖项
+
+`sha2`、`hmac`、`hex`、`subtle`、`ed25519-dalek`、`rand`、`zeroize`、`governor`
 
 ---
 
-## Wire Protocol (OFP)
+## 通道系统
 
-The OpenFang Protocol (OFP) enables peer-to-peer agent communication across machines.
+通道系统（`openfang-channels`）提供 40 个用于消息平台集成的适配器。
 
-### Architecture
+### 适配器列表
+
+| 批次 | 通道 |
+|------|------|
+| **首批 (15)** | Telegram, Discord, Slack, WhatsApp, Signal, Matrix, Email, SMS, Webhook, Teams, Mattermost, IRC, Google Chat, Twitch, Rocket.Chat |
+| **第二批 (8)** | Zulip, XMPP, LINE, Viber, Messenger, Reddit, Mastodon, Bluesky |
+| **第三批 (8)** | Feishu, Revolt, Nextcloud, Guilded, Keybase, Threema, Nostr, Webex |
+| **第四批 (9)** | Pumble, Flock, Twist, Mumble, DingTalk, Discourse, Gitter, Ntfy, Gotify, LinkedIn |
+
+### 通道特性
+
+- **通道覆盖**：每个通道的配置可覆盖模型、系统提示、私信策略、群组策略、限流、线程和输出格式。
+- **私信/群组策略**：`DmPolicy` 和 `GroupPolicy` 枚举强制规定谁可以在私信与群组聊天中与 Agent 交互。
+- **格式化器**：`formatter.rs` 将 Markdown 转换为平台特定格式（TelegramHTML、SlackMrkdwn、PlainText）。
+- **限流器**：`ChannelRateLimiter` 通过基于每个用户的 DashMap 追踪防止消息洪泛。
+- **线程**：`send_in_thread()` trait 方法适用于支持线程对话的平台。
+- **聊天命令**：`/models`、`/providers`、`/new`、`/compact`、`/model`、`/stop`、`/usage`、`/think` 由 `ChannelBridgeHandle` 处理。
+
+---
+
+## 技能系统
+
+技能系统（`openfang-skills`）提供 60 个捆绑技能，并支持外部技能安装。
+
+### 技能类型
+
+- **Python**：在子进程沙箱中执行的 Python 脚本。
+- **Node.js**：Node.js 脚本（OpenClaw 兼容性）。
+- **WASM**：在 WASM 沙箱中执行的 WebAssembly 模块。
+- **仅提示词**：无需代码执行，将上下文注入 LLM 系统提示的技能。
+
+### 捆绑技能 (60)
+
+通过 `bundled.rs` 中的 `include_str!()` 编译到二进制文件中。分三个层级：
+
+- **第一层 (8)**：github、docker、web-search、code-reviewer、sql-analyst、git-expert、sysadmin、writing-coach
+- **第二层 (6)**：kubernetes、terraform、aws、jira、data-analyst、api-tester
+- **第三层 (6)**：pdf-reader、slack-tools、notion、sentry、mongodb、regex-expert
+- **加上扩展阶段添加的 40 个额外技能**
+
+### 安全流水线
+
+所有技能在激活前都经过安全流水线：
+
+1. **SHA256 验证**（`SkillVerifier`）：确保技能内容与其声明的哈希匹配。
+2. **提示注入扫描**（`scan_prompt_content()`）：检测技能提示和描述中的恶意模式。
+3. **信任边界标记**：技能注入的系统提示上下文用信任边界标记包裹。
+4. **子进程 env_clear()**：技能代码执行使用环境隔离。
+
+### 生态系统桥接
+
+- **FangHub**：原生 OpenFang 市场（`FangHubClient`）。
+- **ClawHub**：跨生态系统兼容性（`ClawHubClient` 连接到 clawhub.ai）。
+- **SKILL.md 解析器**：自动将 OpenClaw SKILL.md 格式（YAML 前置元数据 + Markdown 正文）转换为 `skill.toml`。
+- **工具兼容**：`tool_compat.rs` 中包含 21 个 OpenClaw 到 OpenFang 的工具名称映射。
+
+---
+
+## MCP 与 A2A 协议
+
+### 模型上下文协议 (MCP)
+
+OpenFang 同时实现了 MCP 客户端和服务器：
+
+- **MCP 客户端**（`mcp.rs`）：基于 stdio 或 SSE 传输的 JSON-RPC 2.0。连接到外部 MCP 服务器。工具被命名空间化为 `mcp_{server}_{tool}` 以防止冲突。在 `start_background_agents()` 中进行后台连接。
+- **MCP 服务器**（`mcp_server.rs`）：通过 MCP 协议公开 OpenFang 的 23 个内置工具。使外部工具能够将 OpenFang 用作工具提供商。
+- **配置**：`KernelConfig.mcp_servers`（`McpServerConfigEntry` 的 Vec，包含名称、命令、参数、环境变量、传输方式）。
+- **API**：`/api/mcp/servers` 返回已配置和已连接的服务器及其工具列表。
+
+### Agent 间通信协议 (A2A)
+
+Google 的 A2A 协议，用于跨系统 Agent 通信：
+
+- **A2A 服务器**（`a2a.rs`）：在 `/.well-known/agent.json` 发布 `AgentCard`。处理任务生命周期（发送、获取、取消）。
+- **A2A 客户端**（`a2a.rs`）：发现并与远程兼容 A2A 的 Agent 通信。
+- **端点**：`/.well-known/agent.json`、`/a2a/agents`、`/a2a/tasks/send`、`/a2a/tasks/{id}`、`/a2a/tasks/{id}/cancel`。
+- **配置**：`KernelConfig.a2a`（可选的 `A2aConfig`）。
+
+---
+
+## 线路协议 (OFP)
+
+OpenFang 协议（OFP）支持跨机器的点对点 Agent 通信。
+
+### 架构
 
 ```
-Machine A                          Machine B
+机器 A                            机器 B
 +-----------+                      +-----------+
 | PeerNode  | ---TCP (JSON)------> | PeerNode  |
 | port 4200 | <---TCP (JSON)------ | port 4200 |
 +-----------+                      +-----------+
 | PeerRegistry |                   | PeerRegistry |
-| - Known peers |                  | - Known peers |
-| - Remote agents |                | - Remote agents |
+| - 已知对等节点 |                  | - 已知对等节点 |
+| - 远程 Agent  |                  | - 远程 Agent  |
 +---------------+                  +---------------+
 ```
 
-### HMAC-SHA256 Mutual Authentication
+### HMAC-SHA256 双向认证
 
-Before any protocol messages are exchanged, both peers authenticate:
+在交换任何协议消息之前，双方对等节点进行认证：
 
-1. Initiator sends `{nonce, node_id, hmac_sign(shared_secret, nonce + node_id)}`.
-2. Responder verifies HMAC using constant-time comparison (`subtle` crate).
-3. Responder sends its own `{nonce, node_id, hmac}` challenge.
-4. Initiator verifies.
-5. On mutual success, the connection is established.
+1. 发起方发送 `{nonce, node_id, hmac_sign(shared_secret, nonce + node_id)}`。
+2. 响应方使用常量时间比较验证 HMAC（`subtle` crate）。
+3. 响应方发送自己的 `{nonce, node_id, hmac}` 挑战。
+4. 发起方验证。
+5. 双方成功后，连接建立。
 
-Configured via `PeerConfig.shared_secret` (required) and `NetworkConfig.shared_secret` in `config.toml`.
+通过 `config.toml` 中的 `PeerConfig.shared_secret`（必需）和 `NetworkConfig.shared_secret` 配置。
 
-### Protocol Messages
+### 协议消息
 
-All messages are JSON-framed (newline-delimited JSON over TCP):
+所有消息均为 JSON 帧（基于 TCP 的换行符分隔 JSON）：
 
 ```
 WireMessage {
@@ -706,20 +706,20 @@ WireMessage {
 }
 ```
 
-**Request types:**
-- `Discover` -- Request peer information and agent list
-- `Advertise` -- Announce local agents to a peer
-- `RouteMessage` -- Send a message to a remote agent
-- `Ping` -- Keepalive
+**请求类型：**
+- `Discover` -- 请求对等节点信息和 Agent 列表
+- `Advertise` -- 向对等节点宣布本地 Agent
+- `RouteMessage` -- 向远程 Agent 发送消息
+- `Ping` -- 心跳保持
 
-**Response types:**
-- `DiscoverResponse` -- Peer info and agent list
-- `RouteResponse` -- Agent's response to a routed message
-- `Pong` -- Keepalive response
+**响应类型：**
+- `DiscoverResponse` -- 对等节点信息和 Agent 列表
+- `RouteResponse` -- Agent 对路由消息的响应
+- `Pong` -- 心跳保持响应
 
 ### PeerRegistry
 
-Tracks all known peers and their advertised agents:
+追踪所有已知对等节点及其广播的 Agent：
 
 ```rust
 pub struct PeerEntry {
@@ -737,20 +737,20 @@ pub struct RemoteAgent {
 }
 ```
 
-### Capability Gating
+### 能力门控
 
-OFP operations require capabilities:
-- `OfpDiscover` -- Required to send discover requests
-- `OfpConnect(addr)` -- Required to connect to a specific peer
-- `OfpAdvertise` -- Required to advertise agents to peers
+OFP 操作需要特定能力：
+- `OfpDiscover` -- 发送发现请求所需
+- `OfpConnect(addr)` -- 连接到特定对等节点所需
+- `OfpAdvertise` -- 向对等节点广播 Agent 所需
 
 ---
 
-## Desktop Application
+## 桌面应用程序
 
-The desktop app (`openfang-desktop`) wraps the full OpenFang stack in a native Tauri 2.0 application.
+桌面应用程序（`openfang-desktop`）将完整的 OpenFang 栈包装在原生 Tauri 2.0 应用程序中。
 
-### Architecture
+### 架构
 
 ```
 +-------------------------------------------+
@@ -760,32 +760,32 @@ The desktop app (`openfang-desktop`) wraps the full OpenFang stack in a native T
 | | -> http://127.0.0.1:{random_port}     | |
 | +---------------------------------------+ |
 | +---------------------------------------+ |
-| | System Tray                           | |
-| | Show | Browser | Status | Quit        | |
+| | 系统托盘                               | |
+| | 显示 | 浏览器 | 状态 | 退出             | |
 | +---------------------------------------+ |
 | +---------------------------------------+ |
-| | Background Thread                     | |
-| | +- Own Tokio Runtime                  | |
-| |    +- OpenFangKernel (in-process)     | |
+| | 后台线程                               | |
+| | +- 自有 Tokio 运行时                   | |
+| |    +- OpenFangKernel (进程内)          | |
 | |    +- Axum Server (build_router())    | |
 | |    +- ServerHandle { port, shutdown } | |
 | +---------------------------------------+ |
 +-------------------------------------------+
 ```
 
-### Features
+### 特性
 
-- **In-process kernel**: No separate daemon needed. The kernel boots inside the app process.
-- **Random port**: Avoids port conflicts. Port communicated via IPC command `get_port`.
-- **System tray**: Show Window, Open in Browser, Status indicator, Quit. Double-click to show.
-- **Single instance**: `tauri-plugin-single-instance` prevents multiple app instances.
-- **Notifications**: `tauri-plugin-notification` for desktop alerts.
-- **Hide to tray**: Window close hides to tray instead of quitting (desktop platforms).
-- **Mobile ready**: `#[cfg(desktop)]` guards on tray and single-instance; `#[cfg_attr(mobile, tauri::mobile_entry_point)]`.
+- **进程内内核**：无需单独的守护进程。内核在应用程序进程内启动。
+- **随机端口**：避免端口冲突。端口通过 IPC 命令 `get_port` 通信。
+- **系统托盘**：显示窗口、在浏览器中打开、状态指示器、退出。双击显示。
+- **单实例**：`tauri-plugin-single-instance` 防止多个应用程序实例。
+- **通知**：`tauri-plugin-notification` 用于桌面提醒。
+- **隐藏到托盘**：关闭窗口时隐藏到托盘而非退出（桌面平台）。
+- **移动端就绪**：`#[cfg(desktop)]` 保护托盘和单实例；`#[cfg_attr(mobile, tauri::mobile_entry_point)]`。
 
 ---
 
-## Subsystem Diagram
+## 子系统关系图
 
 ```
 +-------------------------------------------------------------------+
@@ -794,18 +794,18 @@ The desktop app (`openfang-desktop`) wraps the full OpenFang stack in a native T
 |  [migrate] [config] [chat] [status] [doctor] [mcp]                 |
 +-------------------------------------------------------------------+
          |                    |
-         | (HTTP/daemon)      | (in-process)
+         | (HTTP/守护进程)     | (进程内)
          v                    v
 +-------------------------------------------------------------------+
 |                         openfang-api                                |
 |  +-------------+  +----------+  +--------+  +------------------+   |
-|  | REST Routes |  | WS Chat  |  | SSE    |  | OpenAI /v1/      |   |
-|  | (76 endpts) |  +----------+  +--------+  +------------------+   |
+|  | REST 路由   |  | WS 聊天  |  | SSE    |  | OpenAI /v1/      |   |
+|  | (76 端点)   |  +----------+  +--------+  +------------------+   |
 |  +-------------+  +------------------+  +-----------------------+   |
-|  | Auth+RBAC   |  | Security Headers |  | GCRA Rate Limiter    |   |
+|  | 认证+RBAC   |  | 安全头           |  | GCRA 限流器          |   |
 |  +-------------+  +------------------+  +-----------------------+   |
 |  +---------------------+  +------------------------------------+   |
-|  | A2A Endpoints       |  | Health Redaction                   |   |
+|  | A2A 端点            |  | 健康端点信息脱敏                    |   |
 |  +---------------------+  +------------------------------------+   |
 +-------------------------------------------------------------------+
          |
@@ -814,27 +814,27 @@ The desktop app (`openfang-desktop`) wraps the full OpenFang stack in a native T
 |                       openfang-kernel                               |
 |  +----------------+  +------------------+  +-------------------+   |
 |  | AgentRegistry  |  | AgentScheduler   |  | CapabilityManager |   |
-|  | (DashMap)      |  | (quota+metering) |  | (DashMap+inherit) |   |
+|  | (DashMap)      |  | (配额+计量)      |  | (DashMap+继承)    |   |
 |  +----------------+  +------------------+  +-------------------+   |
 |  +----------------+  +------------------+  +-------------------+   |
 |  | EventBus       |  | Supervisor       |  | AuthManager       |   |
-|  | (broadcast)    |  | (health monitor) |  | (RBAC multi-user) |   |
+|  | (广播)         |  | (健康监控)       |  | (RBAC 多用户)     |   |
 |  +----------------+  +------------------+  +-------------------+   |
 |  +----------------+  +------------------+  +-------------------+   |
 |  | WorkflowEngine |  | TriggerEngine    |  | BackgroundExec    |   |
-|  | (pipelines)    |  | (event patterns) |  | (continuous/cron) |   |
+|  | (流水线)       |  | (事件模式)       |  | (连续/定时)       |   |
 |  +----------------+  +------------------+  +-------------------+   |
 |  +----------------+  +------------------+  +-------------------+   |
 |  | ModelCatalog   |  | MeteringEngine   |  | ModelRouter       |   |
-|  | (51 models)    |  | (cost tracking)  |  | (auto-select)     |   |
+|  | (51 模型)      |  | (成本追踪)       |  | (自动选择)        |   |
 |  +----------------+  +------------------+  +-------------------+   |
 |  +----------------+  +------------------+  +-------------------+   |
 |  | HeartbeatMon   |  | SetupWizard      |  | SkillRegistry     |   |
-|  | (agent health) |  | (NL agent setup) |  | (60 bundled)      |   |
+|  | (Agent 健康)   |  | (自然语言设置)   |  | (60 捆绑)         |   |
 |  +----------------+  +------------------+  +-------------------+   |
 |  +----------------+  +------------------+                          |
-|  | MCP Connections|  | WebToolsContext  |                          |
-|  | (stdio/SSE)   |  | (search+fetch)   |                          |
+|  | MCP 连接       |  | WebToolsContext  |                          |
+|  | (stdio/SSE)   |  | (搜索+抓取)      |                          |
 |  +----------------+  +------------------+                          |
 +-------------------------------------------------------------------+
          |
@@ -844,40 +844,41 @@ The desktop app (`openfang-desktop`) wraps the full OpenFang stack in a native T
 +------------------+  +--------------+  +--------+  +-----------+
 | openfang-runtime |  | openfang-    |  | open-  |  | openfang- |
 |                  |  | channels     |  | fang-  |  | skills    |
-| +------------+   |  |              |  | wire   |  |           |
-| | Agent Loop |   |  | +----------+|  |        |  | +-------+ |
-| | +LoopGuard |   |  | | 40 Chan  ||  | +----+ |  | |60 Bun| |
-| | +SessRepair|   |  | | Adapters ||  | |OFP | |  | |Skills | |
-| +------------+   |  | +----------+|  | |HMAC| |  | +-------+ |
+|                  |  |              |  | wire   |  |           |
+| +------------+   |  | +----------+|  |        |  | +-------+ |
+| | Agent 循环 |   |  | | 40 个通道 ||  | +----+ |  | |60 捆绑| |
+| | +循环防护  |   |  | | 适配器   ||  | |OFP | |  | |技能   | |
+| | +会话修复  |   |  | +----------+|  | |HMAC| |  | +-------+ |
 | +------------+   |  | +----------+|  | +----+ |  | +-------+ |
-| | 3 LLM Drv |   |  | |Formatter ||  | +----+ |  | |FangHub| |
-| | (20 provs) |   |  | |Rate Lim ||  | |Peer| |  | |ClawHub| |
-| +------------+   |  | |DM/Group ||  | |Reg | |  | +-------+ |
-| +------------+   |  | +----------+|  | +----+ |  | +-------+ |
-| | 23 Tools   |   |  | +----------+|  +--------+  | |Verify | |
-| +------------+   |  | |AgentRouter|               | |Inject | |
-| +------------+   |  | +----------+|               | |Scan   | |
-| | WASM Sand  |   |  +--------------+              | +-------+ |
-| | (dual meter)|  |                                +-----------+
+| +------------+   |  | |格式化器   ||  | +----+ |  | |FangHub| |
+| | 3 个 LLM 驱动|   |  | |限流器    ||  | |对等| |  | |ClawHub| |
+| | (20 个提供商)|   |  | |私信/群组 ||  | |节点 | |  | +-------+ |
+| +------------+   |  | +----------+|  | |注册表| |  | +-------+ |
+| +------------+   |  | +----------+|  | +----+ |  | |验证   | |
+| | 23 个工具   |   |  | |Agent路由 |               | |注入   | |
+| +------------+   |  | +----------+|               | |扫描   | |
+| +------------+   |  +--------------+              | +-------+ |
+| | WASM 沙箱  |   |                                +-----------+
+| | (双计量)   |   |
 | +------------+   |
 | +------------+   |
-| | MCP Client |   |
-| | MCP Server |   |
+| | MCP 客户端 |   |
+| | MCP 服务器 |   |
 | +------------+   |
 | +------------+   |
-| | A2A Proto  |   |
+| | A2A 协议   |   |
 | +------------+   |
 | +------------+   |
-| | Web Search |   |  4 engines: Tavily/Brave/Perplexity/DDG
-| | Web Fetch  |   |  SSRF protection + TTL cache
+| | 网页搜索   |   |  4 引擎：Tavily/Brave/Perplexity/DDG
+| | 网页抓取   |   |  SSRF 保护 + TTL 缓存
 | +------------+   |
 | +------------+   |
-| | Audit Trail|   |  Merkle hash chain
-| | Compactor  |   |  Block-aware session compaction
+| | 审计追踪   |   |  Merkle 哈希链
+| | 压缩器     |   |  块感知会话压缩
 | +------------+   |
 | +------------+   |
-| | KernelHandl|   |  (trait defined here,
-| | (trait)    |   |   implemented in kernel)
+| | KernelHandl|   |  (trait 定义于此，
+| | (trait)    |   |   由内核实现)
 | +------------+   |
 +------------------+
          |
@@ -885,27 +886,27 @@ The desktop app (`openfang-desktop`) wraps the full OpenFang stack in a native T
 +------------------+
 | openfang-memory  |
 | +------------+   |
-| | KV Store   |   |  Per-agent + shared namespace
+| | KV 存储    |   |  每个 Agent + 共享命名空间
 | +------------+   |
 | +------------+   |
-| | Semantic   |   |  Vector embeddings + cosine similarity
+| | 语义搜索   |   |  向量嵌入 + 余弦相似度
 | +------------+   |
 | +------------+   |
-| | Knowledge  |   |  Entity-relation graph
-| | Graph      |   |
+| | 知识图谱   |   |  实体-关系图
+| |            |   |
 | +------------+   |
 | +------------+   |
-| | Sessions   |   |  Conversation history + token tracking
+| | 会话       |   |  对话历史 + token 追踪
 | +------------+   |
 | +------------+   |
-| | Task Board |   |  Shared task queue for collaboration
+| | 任务板     |   |  用于协作的共享任务队列
 | +------------+   |
 | +------------+   |
-| | Usage Store|   |  Token counts, costs, model usage
+| | 用量存储   |   |  token 计数、成本、模型用量
 | +------------+   |
 | +------------+   |
-| | Canonical  |   |  Cross-channel session memory
-| | Sessions   |   |
+| | 规范化     |   |  跨通道会话内存
+| | 会话       |   |
 | +------------+   |
 | +------------+   |
 | | SQLite v5  |   |  Arc<Mutex<Connection>> + spawn_blocking
@@ -915,13 +916,13 @@ The desktop app (`openfang-desktop`) wraps the full OpenFang stack in a native T
          v
 +------------------+
 | openfang-types   |
-| Agent, Capability|
-| Event, Memory    |
-| Message, Tool    |
-| Config, Error    |
-| Taint, Signing   |
-| ModelCatalog     |
-| MCP/A2A Config   |
-| Web Config       |
+| Agent、能力      |
+| 事件、内存       |
+| 消息、工具       |
+| 配置、错误       |
+| 污点、签名       |
+| 模型目录         |
+| MCP/A2A 配置     |
+| Web 配置         |
 +------------------+
 ```

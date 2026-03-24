@@ -1,55 +1,55 @@
-# MCP & A2A Integration Guide
+# MCP与A2A集成指南
 
-OpenFang implements both the **Model Context Protocol (MCP)** and **Agent-to-Agent (A2A)** protocol, enabling deep interoperability with external tools, IDEs, and other agent frameworks.
-
----
-
-## Table of Contents
-
-- [Part 1: MCP (Model Context Protocol)](#part-1-mcp-model-context-protocol)
-  - [Overview](#mcp-overview)
-  - [MCP Client -- Connecting to External Servers](#mcp-client)
-  - [MCP Server -- Exposing OpenFang via MCP](#mcp-server)
-  - [Configuration Examples](#mcp-configuration-examples)
-  - [API Endpoints](#mcp-api-endpoints)
-- [Part 2: A2A (Agent-to-Agent Protocol)](#part-2-a2a-agent-to-agent-protocol)
-  - [Overview](#a2a-overview)
-  - [Agent Card](#agent-card)
-  - [A2A Server](#a2a-server)
-  - [A2A Client](#a2a-client)
-  - [Task Lifecycle](#task-lifecycle)
-  - [API Endpoints](#a2a-api-endpoints)
-  - [Configuration](#a2a-configuration)
-- [Security](#security)
+OpenFang实现了**模型上下文协议(MCP)**和**代理间协议(A2A)**，实现了与外部工具、IDE和其他代理框架的深度互操作。
 
 ---
 
-## Part 1: MCP (Model Context Protocol)
+## 目录
 
-### MCP Overview
-
-The Model Context Protocol (MCP) is a JSON-RPC 2.0 based protocol that standardizes how LLM applications discover and invoke tools. OpenFang supports MCP in both directions:
-
-- **As a client**: OpenFang connects to external MCP servers (GitHub, filesystem, databases, Puppeteer, etc.) and makes their tools available to all agents.
-- **As a server**: OpenFang exposes its own agents as MCP tools, so IDEs like Cursor, VS Code, and Claude Desktop can call OpenFang agents directly.
-
-OpenFang implements MCP protocol version `2024-11-05`.
-
-**Source files:**
-- Client: `crates/openfang-runtime/src/mcp.rs`
-- Server handler: `crates/openfang-runtime/src/mcp_server.rs`
-- CLI server: `crates/openfang-cli/src/mcp.rs`
-- Config types: `crates/openfang-types/src/config.rs` (`McpServerConfigEntry`, `McpTransportEntry`)
+- [第一部分：MCP（模型上下文协议）](#第一部分mcp模型上下文协议)
+  - [概述](#mcp概述)
+  - [MCP客户端——连接外部服务器](#mcp客户端)
+  - [MCP服务器——通过MCP暴露OpenFang](#mcp服务器)
+  - [配置示例](#mcp配置示例)
+  - [API端点](#mcp-api端点)
+- [第二部分：A2A（代理间协议）](#第二部分a2a代理间协议)
+  - [概述](#a2a概述)
+  - [代理卡片](#代理卡片)
+  - [A2A服务器](#a2a服务器)
+  - [A2A客户端](#a2a客户端)
+  - [任务生命周期](#任务生命周期)
+  - [API端点](#a2a-api端点)
+  - [配置](#a2a配置)
+- [安全性](#安全性)
 
 ---
 
-### MCP Client
+## 第一部分：MCP（模型上下文协议）
 
-The MCP client (`McpConnection` in `openfang-runtime`) allows OpenFang to connect to any MCP-compatible server and use its tools as if they were built-in.
+### MCP概述
 
-#### Configuration
+模型上下文协议（MCP）是一种基于JSON-RPC 2.0的协议，用于标准化LLM应用发现和调用工具的方式。OpenFang支持双向MCP：
 
-MCP servers are configured in `config.toml` using the `[[mcp_servers]]` array:
+- **作为客户端**：OpenFang连接到外部MCP服务器（GitHub、文件系统、数据库、Puppeteer等），并将其工具提供给所有代理使用。
+- **作为服务器**：OpenFang将其自身代理作为MCP工具暴露，使Cursor、VS Code和Claude Desktop等IDE可以直接调用OpenFang代理。
+
+OpenFang实现了MCP协议版本`2024-11-05`。
+
+**源代码文件：**
+- 客户端：`crates/openfang-runtime/src/mcp.rs`
+- 服务器处理器：`crates/openfang-runtime/src/mcp_server.rs`
+- CLI服务器：`crates/openfang-cli/src/mcp.rs`
+- 配置类型：`crates/openfang-types/src/config.rs`（`McpServerConfigEntry`， `McpTransportEntry`）
+
+---
+
+### MCP客户端
+
+MCP客户端（`openfang-runtime`中的`McpConnection`）允许OpenFang连接到任何兼容MCP的服务器，并使用其工具，如同内置工具一样。
+
+#### 配置
+
+MCP服务器在`config.toml`中使用`[[mcp_servers]]`数组配置：
 
 ```toml
 [[mcp_servers]]
@@ -63,20 +63,20 @@ command = "npx"
 args = ["-y", "@modelcontextprotocol/server-github"]
 ```
 
-Each entry maps to a `McpServerConfigEntry` struct:
+每个条目映射到一个`McpServerConfigEntry`结构体：
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `name` | `String` | required | Display name, used in tool namespacing |
-| `transport` | `McpTransportEntry` | required | How to connect (stdio or SSE) |
-| `timeout_secs` | `u64` | `30` | JSON-RPC request timeout |
-| `env` | `Vec<String>` | `[]` | Env vars to pass through to the subprocess |
+| `name` | `String` | 必需 | 显示名称，用于工具命名空间 |
+| `transport` | `McpTransportEntry` | 必需 | 连接方式（stdio或SSE） |
+| `timeout_secs` | `u64` | `30` | JSON-RPC请求超时时间 |
+| `env` | `Vec<String>` | `[]` | 传递给子进程的环境变量 |
 
-#### Transport Types
+#### 传输类型
 
-OpenFang supports two MCP transports, defined by `McpTransport`:
+OpenFang支持两种MCP传输方式，由`McpTransport`定义：
 
-**Stdio** -- Spawns a subprocess and communicates via stdin/stdout with newline-delimited JSON-RPC:
+**Stdio**——启动子进程并通过标准输入/输出进行通信，使用换行符分隔的JSON-RPC：
 
 ```toml
 [mcp_servers.transport]
@@ -85,7 +85,7 @@ command = "npx"
 args = ["-y", "@modelcontextprotocol/server-github"]
 ```
 
-**SSE** -- Connects to a remote HTTP endpoint and sends JSON-RPC via POST:
+**SSE**——连接到远程HTTP端点并通过POST发送JSON-RPC：
 
 ```toml
 [mcp_servers.transport]
@@ -93,60 +93,60 @@ type = "sse"
 url = "https://mcp.example.com/api"
 ```
 
-#### Tool Namespacing
+#### 工具命名空间
 
-All tools discovered from MCP servers are namespaced using the pattern `mcp_{server}_{tool}` to prevent collisions with built-in tools or tools from other servers. Names are normalized to lowercase with hyphens replaced by underscores.
+从MCP服务器发现的所有工具都使用`mcp_{服务器}_{工具}`的模式进行命名，以防止与内置工具或其他服务器的工具冲突。名称会转换为小写，连字符替换为下划线。
 
-Examples:
-- Server `github`, tool `create_issue` becomes `mcp_github_create_issue`
-- Server `my-server`, tool `do_thing` becomes `mcp_my_server_do_thing`
+示例：
+- 服务器`github`，工具`create_issue`变为`mcp_github_create_issue`
+- 服务器`my-server`，工具`do_thing`变为`mcp_my_server_do_thing`
 
-Helper functions (exported from `openfang_runtime::mcp`):
-- `format_mcp_tool_name(server, tool)` -- builds the namespaced name
-- `is_mcp_tool(name)` -- checks if a tool name starts with `mcp_`
-- `extract_mcp_server(tool_name)` -- extracts the server name from a namespaced tool
+辅助函数（从`openfang_runtime::mcp`导出）：
+- `format_mcp_tool_name(server, tool)`——构建带命名空间的名称
+- `is_mcp_tool(name)`——检查工具名称是否以`mcp_`开头
+- `extract_mcp_server(tool_name)`——从带命名空间的工具中提取服务器名称
 
-#### Auto-Connection on Kernel Boot
+#### 内核启动时自动连接
 
-When the kernel starts (`start_background_agents()`), it checks `config.mcp_servers`. If any are configured, it spawns a background task that calls `connect_mcp_servers()`. This method:
+当内核启动时（`start_background_agents()`），它会检查`config.mcp_servers`。如果配置了任何服务器，它会生成一个后台任务调用`connect_mcp_servers()`。此方法：
 
-1. Iterates each `McpServerConfigEntry` in the config
-2. Converts the config-level `McpTransportEntry` into a runtime `McpTransport`
-3. Calls `McpConnection::connect()` which:
-   - Spawns the subprocess (stdio) or creates an HTTP client (SSE)
-   - Sends the `initialize` handshake with client info
-   - Sends the `notifications/initialized` notification
-   - Calls `tools/list` to discover all available tools
-   - Namespaces each tool with `mcp_{server}_{tool}`
-4. Caches discovered `ToolDefinition` entries in `kernel.mcp_tools`
-5. Stores the live `McpConnection` in `kernel.mcp_connections`
+1. 遍历配置中的每个`McpServerConfigEntry`
+2. 将配置级别的`McpTransportEntry`转换为运行时的`McpTransport`
+3. 调用`McpConnection::connect()`，该函数：
+   - 启动子进程（stdio）或创建HTTP客户端（SSE）
+   - 发送带有客户端信息的`initialize`握手
+   - 发送`notifications/initialized`通知
+   - 调用`tools/list`发现所有可用工具
+   - 使用`mcp_{服务器}_{工具}`为每个工具添加命名空间
+4. 将发现的`ToolDefinition`条目缓存到`kernel.mcp_tools`中
+5. 将活动的`McpConnection`存储在`kernel.mcp_connections`中
 
-After connection, the kernel logs the total number of MCP tools available.
+连接后，内核会记录可用的MCP工具总数。
 
-#### Tool Discovery and Listing
+#### 工具发现与列表
 
-MCP tools are merged into the agent's available tool set via `available_tools()`:
+MCP工具通过`available_tools()`合并到代理的可用工具集中：
 
 ```
-built-in tools (23) + skill tools + MCP tools = full tool list
+内置工具（23个）+ 技能工具 + MCP工具 = 完整工具列表
 ```
 
-When an agent calls an MCP tool during its loop, the tool runner recognizes the `mcp_` prefix, finds the appropriate `McpConnection`, strips the namespace prefix, and forwards the `tools/call` request to the external MCP server.
+当代理在其循环中调用MCP工具时，工具运行器会识别`mcp_`前缀，找到相应的`McpConnection`，去除命名空间前缀，并将`tools/call`请求转发到外部MCP服务器。
 
-#### Connection Lifecycle
+#### 连接生命周期
 
-The `McpConnection` struct manages the lifetime of the connection:
+`McpConnection`结构体管理连接的生命周期：
 
 ```rust
 pub struct McpConnection {
     config: McpServerConfig,
     tools: Vec<ToolDefinition>,
-    transport: McpTransportHandle,  // Stdio or SSE
-    next_id: u64,                   // JSON-RPC request counter
+    transport: McpTransportHandle,  // Stdio或SSE
+    next_id: u64,                   // JSON-RPC请求计数器
 }
 ```
 
-When the connection is dropped, stdio subprocesses are automatically killed via `Drop`:
+当连接被丢弃时，stdio子进程会通过`Drop`自动终止：
 
 ```rust
 impl Drop for McpConnection {
@@ -160,57 +160,57 @@ impl Drop for McpConnection {
 
 ---
 
-### MCP Server
+### MCP服务器
 
-OpenFang can also act as an MCP server, exposing its agents as callable tools to external MCP clients.
+OpenFang也可以充当MCP服务器，将其代理作为可调用工具暴露给外部MCP客户端。
 
-#### How It Works
+#### 工作原理
 
-Each OpenFang agent becomes an MCP tool named `openfang_agent_{name}` (with hyphens replaced by underscores). The tool accepts a single `message` string parameter and returns the agent's response.
+每个OpenFang代理都成为一个名为`openfang_agent_{名称}`的MCP工具（连字符替换为下划线）。该工具接受一个`message`字符串参数，并返回代理的响应。
 
-For example, an agent named `code-reviewer` becomes the MCP tool `openfang_agent_code_reviewer`.
+例如，名为`code-reviewer`的代理变为MCP工具`openfang_agent_code_reviewer`。
 
-#### CLI: `openfang mcp`
+#### CLI：`openfang mcp`
 
-The primary way to run the MCP server is the `openfang mcp` command, which starts a stdio-based MCP server:
+运行MCP服务器的主要方式是使用`openfang mcp`命令，它会启动一个基于stdio的MCP服务器：
 
 ```bash
 openfang mcp
 ```
 
-This command:
-1. Checks if an OpenFang daemon is running (via `find_daemon()`)
-2. If found, proxies all tool calls to the daemon via its HTTP API
-3. If no daemon is running, boots an in-process kernel as a fallback
-4. Reads Content-Length framed JSON-RPC messages from stdin
-5. Writes Content-Length framed JSON-RPC responses to stdout
+此命令：
+1. 检查OpenFang守护进程是否正在运行（通过`find_daemon()`）
+2. 如果找到，将所有工具调用通过其HTTP API代理到守护进程
+3. 如果没有守护进程运行，则作为后备启动进程内内核
+4. 从标准输入读取Content-Length帧格式的JSON-RPC消息
+5. 向标准输出写入Content-Length帧格式的JSON-RPC响应
 
-The MCP server uses `McpBackend` which supports two modes:
-- `McpBackend::Daemon` -- forwards requests to a running OpenFang daemon via HTTP
-- `McpBackend::InProcess` -- boots a full kernel when no daemon is available
+MCP服务器使用`McpBackend`，支持两种模式：
+- `McpBackend::Daemon`——通过HTTP将请求转发到运行中的OpenFang守护进程
+- `McpBackend::InProcess`——当没有可用的守护进程时启动完整内核
 
-#### HTTP MCP Endpoint
+#### HTTP MCP端点
 
-OpenFang also exposes an MCP endpoint over HTTP at `POST /mcp`. Unlike the stdio server (which only exposes agents), the HTTP endpoint exposes the full tool set (built-in + skills + MCP tools) and executes tools via the kernel's `execute_tool()` pipeline. This means the HTTP MCP endpoint supports:
+OpenFang还在`POST /mcp`上通过HTTP暴露MCP端点。与仅暴露代理的stdio服务器不同，HTTP端点暴露完整的工具集（内置工具+技能+MCP工具），并通过内核的`execute_tool()`管道执行工具。这意味着HTTP MCP端点支持：
 
-- All 23 built-in tools (file_read, web_fetch, etc.)
-- All installed skill tools
-- All connected MCP server tools
+- 所有23个内置工具（file_read， web_fetch等）
+- 所有已安装的技能工具
+- 所有已连接的MCP服务器工具
 
-#### Supported JSON-RPC Methods
+#### 支持的JSON-RPC方法
 
-| Method | Description |
+| 方法 | 描述 |
 |--------|-------------|
-| `initialize` | Handshake; returns server capabilities and info |
-| `notifications/initialized` | Client confirmation; no response |
-| `tools/list` | Returns all available tools with names, descriptions, and input schemas |
-| `tools/call` | Executes a tool and returns the result |
+| `initialize` | 握手；返回服务器能力和信息 |
+| `notifications/initialized` | 客户端确认；无响应 |
+| `tools/list` | 返回所有可用工具的名称、描述和输入模式 |
+| `tools/call` | 执行工具并返回结果 |
 
-Unknown methods receive a `-32601` (Method not found) error.
+未知方法会返回`-32601`（方法未找到）错误。
 
-#### Protocol Details
+#### 协议详情
 
-**Message Framing** (stdio mode):
+**消息帧格式**（stdio模式）：
 
 ```
 Content-Length: 123\r\n
@@ -218,9 +218,9 @@ Content-Length: 123\r\n
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
 ```
 
-Messages are limited to 10 MB (`MAX_MCP_MESSAGE_SIZE`). Oversized messages are drained and rejected.
+消息大小限制为10 MB（`MAX_MCP_MESSAGE_SIZE`）。超大的消息会被排空并拒绝。
 
-**Initialize Handshake:**
+**初始化握手：**
 
 ```json
 {
@@ -235,7 +235,7 @@ Messages are limited to 10 MB (`MAX_MCP_MESSAGE_SIZE`). Oversized messages are d
 }
 ```
 
-Response:
+响应：
 
 ```json
 {
@@ -249,7 +249,7 @@ Response:
 }
 ```
 
-**Tool Call:**
+**工具调用：**
 
 ```json
 {
@@ -265,7 +265,7 @@ Response:
 }
 ```
 
-Response:
+响应：
 
 ```json
 {
@@ -280,11 +280,11 @@ Response:
 }
 ```
 
-#### Connecting from IDEs
+#### 从IDE连接
 
-**Cursor / VS Code (with MCP extension):**
+**Cursor / VS Code（带MCP扩展）：**
 
-Add to your MCP configuration file (e.g., `.cursor/mcp.json` or VS Code MCP settings):
+添加到MCP配置文件（例如，`.cursor/mcp.json`或VS Code MCP设置）：
 
 ```json
 {
@@ -297,9 +297,9 @@ Add to your MCP configuration file (e.g., `.cursor/mcp.json` or VS Code MCP sett
 }
 ```
 
-**Claude Desktop:**
+**Claude Desktop：**
 
-Add to `claude_desktop_config.json`:
+添加到`claude_desktop_config.json`：
 
 ```json
 {
@@ -313,13 +313,13 @@ Add to `claude_desktop_config.json`:
 }
 ```
 
-After configuration, all OpenFang agents appear as tools in the IDE. For example, you can ask Claude Desktop to "use the openfang code-reviewer agent to review this file."
+配置完成后，所有OpenFang代理都会作为工具出现在IDE中。例如，您可以要求Claude Desktop"使用openfang代码审查代理审查此文件"。
 
 ---
 
-### MCP Configuration Examples
+### MCP配置示例
 
-#### GitHub Server (file + issue + PR tools)
+#### GitHub服务器（文件+问题+PR工具）
 
 ```toml
 [[mcp_servers]]
@@ -333,7 +333,7 @@ command = "npx"
 args = ["-y", "@modelcontextprotocol/server-github"]
 ```
 
-#### Filesystem Server
+#### 文件系统服务器
 
 ```toml
 [[mcp_servers]]
@@ -347,7 +347,7 @@ command = "npx"
 args = ["-y", "@modelcontextprotocol/server-filesystem", "/home/user/projects"]
 ```
 
-#### PostgreSQL Server
+#### PostgreSQL服务器
 
 ```toml
 [[mcp_servers]]
@@ -361,7 +361,7 @@ command = "npx"
 args = ["-y", "@modelcontextprotocol/server-postgres"]
 ```
 
-#### Puppeteer (Browser Automation)
+#### Puppeteer（浏览器自动化）
 
 ```toml
 [[mcp_servers]]
@@ -374,7 +374,7 @@ command = "npx"
 args = ["-y", "@modelcontextprotocol/server-puppeteer"]
 ```
 
-#### Remote SSE Server
+#### 远程SSE服务器
 
 ```toml
 [[mcp_servers]]
@@ -386,7 +386,7 @@ type = "sse"
 url = "https://tools.example.com/mcp"
 ```
 
-#### Multiple Servers
+#### 多服务器配置
 
 ```toml
 [[mcp_servers]]
@@ -415,14 +415,14 @@ args = ["-y", "@modelcontextprotocol/server-postgres"]
 
 ---
 
-### MCP API Endpoints
+### MCP API端点
 
-| Method | Path | Description |
+| 方法 | 路径 | 描述 |
 |--------|------|-------------|
-| `GET` | `/api/mcp/servers` | List configured and connected MCP servers with their tools |
-| `POST` | `/mcp` | Handle MCP JSON-RPC requests over HTTP (full tool execution) |
+| `GET` | `/api/mcp/servers` | 列出已配置和已连接的MCP服务器及其工具 |
+| `POST` | `/mcp` | 通过HTTP处理MCP JSON-RPC请求（完整工具执行） |
 
-**GET /api/mcp/servers** response:
+**GET /api/mcp/servers**响应：
 
 ```json
 {
@@ -439,8 +439,8 @@ args = ["-y", "@modelcontextprotocol/server-postgres"]
       "name": "github",
       "tools_count": 12,
       "tools": [
-        { "name": "mcp_github_create_issue", "description": "[MCP:github] Create a GitHub issue" },
-        { "name": "mcp_github_search_repos", "description": "[MCP:github] Search repositories" }
+        { "name": "mcp_github_create_issue", "description": "[MCP:github] 创建GitHub问题" },
+        { "name": "mcp_github_search_repos", "description": "[MCP:github] 搜索仓库" }
       ],
       "connected": true
     }
@@ -450,71 +450,71 @@ args = ["-y", "@modelcontextprotocol/server-postgres"]
 
 ---
 
-## Part 2: A2A (Agent-to-Agent Protocol)
+## 第二部分：A2A（代理间协议）
 
-### A2A Overview
+### A2A概述
 
-The Agent-to-Agent (A2A) protocol, originally specified by Google, enables cross-framework agent interoperability. It allows agents built with different frameworks to discover each other's capabilities and exchange tasks.
+代理间协议（A2A）最初由Google制定，实现了跨框架代理的互操作性。它允许使用不同框架构建的代理发现彼此的能力并交换任务。
 
-OpenFang implements A2A in both directions:
+OpenFang实现双向A2A：
 
-- **As a server**: Publishes Agent Cards describing each agent's capabilities, accepts task submissions, and tracks task lifecycle.
-- **As a client**: Discovers external A2A agents at boot time, sends tasks to them, and polls for results.
+- **作为服务器**：发布描述每个代理能力的代理卡片，接受任务提交，并跟踪任务生命周期。
+- **作为客户端**：在启动时发现外部A2A代理，向其发送任务，并轮询结果。
 
-**Source files:**
-- Protocol types and logic: `crates/openfang-runtime/src/a2a.rs`
-- API routes: `crates/openfang-api/src/routes.rs`
-- Config types: `crates/openfang-types/src/config.rs` (`A2aConfig`, `ExternalAgent`)
+**源代码文件：**
+- 协议类型和逻辑：`crates/openfang-runtime/src/a2a.rs`
+- API路由：`crates/openfang-api/src/routes.rs`
+- 配置类型：`crates/openfang-types/src/config.rs`（`A2aConfig`， `ExternalAgent`）
 
 ---
 
-### Agent Card
+### 代理卡片
 
-An Agent Card is a JSON document that describes an agent's identity, capabilities, and supported interaction modes. It is served at the well-known path `/.well-known/agent.json` per the A2A specification.
+代理卡片是一个JSON文档，描述代理的身份、能力和支持的交互模式。根据A2A规范，它在知名路径`/.well-known/agent.json`上提供。
 
-The `AgentCard` struct:
+`AgentCard`结构体：
 
 ```rust
 pub struct AgentCard {
     pub name: String,
     pub description: String,
-    pub url: String,                         // endpoint URL (e.g., "http://host/a2a")
-    pub version: String,                     // protocol version
+    pub url: String,                         // 端点URL（例如，"http://host/a2a"）
+    pub version: String,                     // 协议版本
     pub capabilities: AgentCapabilities,
-    pub skills: Vec<AgentSkill>,             // A2A skill descriptors
-    pub default_input_modes: Vec<String>,    // e.g., ["text"]
-    pub default_output_modes: Vec<String>,   // e.g., ["text"]
+    pub skills: Vec<AgentSkill>,             // A2A技能描述符
+    pub default_input_modes: Vec<String>,    // 例如，["text"]
+    pub default_output_modes: Vec<String>,   // 例如，["text"]
 }
 ```
 
-**AgentCapabilities:**
+**AgentCapabilities：**
 
 ```rust
 pub struct AgentCapabilities {
-    pub streaming: bool,                 // true -- OpenFang supports streaming
-    pub push_notifications: bool,        // false -- not currently implemented
-    pub state_transition_history: bool,  // true -- task status history available
+    pub streaming: bool,                 // true —— OpenFang支持流式传输
+    pub push_notifications: bool,        // false —— 当前未实现
+    pub state_transition_history: bool,  // true —— 任务状态历史可用
 }
 ```
 
-**AgentSkill** (not the same as OpenFang skills -- these are A2A capability descriptors):
+**AgentSkill**（与OpenFang技能不同——这些是A2A能力描述符）：
 
 ```rust
 pub struct AgentSkill {
-    pub id: String,           // matches the OpenFang tool name
-    pub name: String,         // human-readable (underscores replaced with spaces)
+    pub id: String,           // 匹配OpenFang工具名称
+    pub name: String,         // 人类可读（下划线替换为空格）
     pub description: String,
     pub tags: Vec<String>,
     pub examples: Vec<String>,
 }
 ```
 
-Agent Cards are built from OpenFang agent manifests via `build_agent_card()`. Each tool in the agent's capability list becomes an A2A skill descriptor. Example card:
+代理卡片通过`build_agent_card()`从OpenFang代理清单构建。代理能力列表中的每个工具都成为一个A2A技能描述符。示例卡片：
 
 ```json
 {
   "name": "code-reviewer",
-  "description": "Reviews code for bugs, security issues, and style",
+  "description": "审查代码中的错误、安全问题和风格",
   "url": "http://127.0.0.1:50051/a2a",
   "version": "0.1.0",
   "capabilities": {
@@ -526,7 +526,7 @@ Agent Cards are built from OpenFang agent manifests via `build_agent_card()`. Ea
     {
       "id": "file_read",
       "name": "file read",
-      "description": "Can use the file_read tool",
+      "description": "可以使用file_read工具",
       "tags": ["tool"],
       "examples": []
     }
@@ -538,93 +538,93 @@ Agent Cards are built from OpenFang agent manifests via `build_agent_card()`. Ea
 
 ---
 
-### A2A Server
+### A2A服务器
 
-OpenFang serves A2A requests through the REST API. The server-side implementation involves:
+OpenFang通过REST API提供A2A请求。服务器端实现包括：
 
-1. **Agent Card publication** at `/.well-known/agent.json`
-2. **Agent listing** at `/a2a/agents`
-3. **Task submission and tracking** via the `A2aTaskStore`
+1. **在`/.well-known/agent.json`发布代理卡片**
+2. **在`/a2a/agents`列出代理**
+3. **通过`A2aTaskStore`进行任务提交和跟踪**
 
 #### A2aTaskStore
 
-The `A2aTaskStore` is an in-memory, bounded store for tracking A2A task lifecycle:
+`A2aTaskStore`是一个内存中的有界存储，用于跟踪A2A任务生命周期：
 
 ```rust
 pub struct A2aTaskStore {
     tasks: Mutex<HashMap<String, A2aTask>>,
-    max_tasks: usize,  // default: 1000
+    max_tasks: usize,  // 默认：1000
 }
 ```
 
-Key properties:
-- **Bounded**: When the store reaches `max_tasks`, it evicts the oldest completed/failed/cancelled task (FIFO)
-- **Thread-safe**: Uses `Mutex<HashMap>` for concurrent access
-- **Kernel field**: Stored as `kernel.a2a_task_store`
+关键特性：
+- **有界**：当存储达到`max_tasks`时，它会逐出最旧的已完成/失败/取消的任务（FIFO）
+- **线程安全**：使用`Mutex<HashMap>`进行并发访问
+- **内核字段**：存储为`kernel.a2a_task_store`
 
-Methods on `A2aTaskStore`:
-- `insert(task)` -- add a new task, evicting old ones if at capacity
-- `get(task_id)` -- retrieve a task by ID
-- `update_status(task_id, status)` -- change a task's status
-- `complete(task_id, response, artifacts)` -- mark as completed with response
-- `fail(task_id, error_message)` -- mark as failed with error
-- `cancel(task_id)` -- mark as cancelled
+`A2aTaskStore`的方法：
+- `insert(task)`——添加新任务，如果达到容量则逐出旧任务
+- `get(task_id)`——通过ID检索任务
+- `update_status(task_id, status)`——更改任务状态
+- `complete(task_id, response, artifacts)`——标记为已完成并附带响应
+- `fail(task_id, error_message)`——标记为失败并附带错误信息
+- `cancel(task_id)`——标记为已取消
 
-#### Task Submission Flow
+#### 任务提交流程
 
-When `POST /a2a/tasks/send` is called:
+当调用`POST /a2a/tasks/send`时：
 
-1. Extract the message text from the A2A request format (parts with type "text")
-2. Find the target agent (currently uses the first registered agent)
-3. Create an `A2aTask` with status `Working` and insert into the task store
-4. Send the message to the agent via `kernel.send_message()`
-5. On success: complete the task with the agent's response
-6. On failure: fail the task with the error message
-7. Return the final task state
+1. 从A2A请求格式中提取消息文本（类型为"text"的部分）
+2. 查找目标代理（目前使用第一个注册的代理）
+3. 创建状态为`Working`的`A2aTask`并插入任务存储
+4. 通过`kernel.send_message()`将消息发送给代理
+5. 成功时：用代理的响应完成任务
+6. 失败时：用错误信息标记任务失败
+7. 返回最终任务状态
 
 ---
 
-### A2A Client
+### A2A客户端
 
-The `A2aClient` struct discovers and interacts with external A2A agents:
+`A2aClient`结构体发现并与外部A2A代理交互：
 
 ```rust
 pub struct A2aClient {
-    client: reqwest::Client,  // 30-second timeout
+    client: reqwest::Client,  // 30秒超时
 }
 ```
 
-**Methods:**
+**方法：**
 
-- `discover(url)` -- fetches `{url}/.well-known/agent.json` and parses the Agent Card
-- `send_task(url, message, session_id)` -- sends a JSON-RPC task submission
-- `get_task(url, task_id)` -- polls for task status
+- `discover(url)`——获取`{url}/.well-known/agent.json`并解析代理卡片
+- `send_task(url, message, session_id)`——发送JSON-RPC任务提交
+- `get_task(url, task_id)`——轮询任务状态
 
-#### Auto-Discovery at Boot
+#### 启动时自动发现
 
-When the kernel starts and A2A is enabled with external agents configured, it spawns a background task that calls `discover_external_agents()`. This function:
+当内核启动且A2A已启用并配置了外部代理时，它会生成一个后台任务调用`discover_external_agents()`。此函数：
 
-1. Creates an `A2aClient`
-2. Iterates each configured `ExternalAgent`
-3. Fetches each agent's card from `{url}/.well-known/agent.json`
-4. Logs successful discoveries (name, URL, skill count)
-5. Stores discovered `(name, AgentCard)` pairs in `kernel.a2a_external_agents`
+1. 创建`A2aClient`
+2. 遍历每个配置的`ExternalAgent`
+3. 从`{url}/.well-known/agent.json`获取每个代理的卡片
+4. 记录成功发现的信息（名称、URL、技能数量）
+5. 将发现的`(name, AgentCard)`对存储在`kernel.a2a_external_agents`中
 
-Failed discoveries are logged as warnings but do not prevent boot.
+失败的发现会记录为警告，但不会阻止启动。
 
-#### Sending Tasks to External Agents
+#### 向外部代理发送任务
 
 ```rust
 let client = A2aClient::new();
 let task = client.send_task(
     "https://other-agent.example.com/a2a",
-    "Analyze this dataset for anomalies",
+    "分析此数据集中的异常",
     Some("session-123"),
 ).await?;
-println!("Task {}: {:?}", task.id, task.status);
+println!("任务 {}：{:?}", task.id, task.status);
 ```
 
-The client sends a JSON-RPC request:
+客户端发送JSON-RPC请求：
 
 ```json
 {
@@ -634,7 +634,7 @@ The client sends a JSON-RPC request:
   "params": {
     "message": {
       "role": "user",
-      "parts": [{ "type": "text", "text": "Analyze this dataset..." }]
+      "parts": [{ "type": "text", "text": "分析此数据集中的异常..." }]
     },
     "sessionId": "session-123"
   }
@@ -643,9 +643,9 @@ The client sends a JSON-RPC request:
 
 ---
 
-### Task Lifecycle
+### 任务生命周期
 
-An `A2aTask` tracks the full lifecycle of a cross-agent interaction:
+`A2aTask`跟踪跨代理交互的完整生命周期：
 
 ```rust
 pub struct A2aTask {
@@ -657,24 +657,24 @@ pub struct A2aTask {
 }
 ```
 
-#### Task States
+#### 任务状态
 
-| Status | Description |
+| 状态 | 描述 |
 |--------|-------------|
-| `Submitted` | Task received but not yet started |
-| `Working` | Task is being actively processed by the agent |
-| `InputRequired` | Agent needs more information from the caller |
-| `Completed` | Task finished successfully |
-| `Cancelled` | Task was cancelled by the caller |
-| `Failed` | Task encountered an error |
+| `Submitted` | 任务已接收但尚未开始 |
+| `Working` | 代理正在积极处理任务 |
+| `InputRequired` | 代理需要调用者提供更多信息 |
+| `Completed` | 任务成功完成 |
+| `Cancelled` | 调用者已取消任务 |
+| `Failed` | 任务遇到错误 |
 
-#### Message Format
+#### 消息格式
 
-Messages use an A2A-specific format with typed content parts:
+消息使用A2A特定格式，包含类型化的内容部分：
 
 ```rust
 pub struct A2aMessage {
-    pub role: String,          // "user" or "agent"
+    pub role: String,          // "user"或"agent"
     pub parts: Vec<A2aPart>,
 }
 
@@ -685,9 +685,9 @@ pub enum A2aPart {
 }
 ```
 
-#### Artifacts
+#### 产物
 
-Tasks can produce artifacts (files, structured data) alongside messages:
+任务可以生成产物（文件、结构化数据）以及消息：
 
 ```rust
 pub struct A2aArtifact {
@@ -698,30 +698,30 @@ pub struct A2aArtifact {
 
 ---
 
-### A2A API Endpoints
+### A2A API端点
 
-| Method | Path | Auth | Description |
+| 方法 | 路径 | 认证 | 描述 |
 |--------|------|------|-------------|
-| `GET` | `/.well-known/agent.json` | Public | Agent Card for the primary agent |
-| `GET` | `/a2a/agents` | Public | List all agent cards |
-| `POST` | `/a2a/tasks/send` | Public | Submit a task to an agent |
-| `GET` | `/a2a/tasks/{id}` | Public | Get task status and messages |
-| `POST` | `/a2a/tasks/{id}/cancel` | Public | Cancel a running task |
+| `GET` | `/.well-known/agent.json` | 公开 | 主要代理的代理卡片 |
+| `GET` | `/a2a/agents` | 公开 | 列出所有代理卡片 |
+| `POST` | `/a2a/tasks/send` | 公开 | 向代理提交任务 |
+| `GET` | `/a2a/tasks/{id}` | 公开 | 获取任务状态和消息 |
+| `POST` | `/a2a/tasks/{id}/cancel` | 公开 | 取消运行中的任务 |
 
 #### GET /.well-known/agent.json
 
-Returns the Agent Card for the first registered agent. If no agents are spawned, returns a placeholder card.
+返回第一个注册代理的代理卡片。如果没有代理启动，返回占位卡片。
 
 #### GET /a2a/agents
 
-Lists all registered agents as Agent Cards:
+将所有注册代理作为代理卡片列出：
 
 ```json
 {
   "agents": [
     {
       "name": "code-reviewer",
-      "description": "Reviews code for bugs and security issues",
+      "description": "审查代码中的错误和安全问题",
       "url": "http://127.0.0.1:50051/a2a",
       "version": "0.1.0",
       "capabilities": { "streaming": true, "pushNotifications": false, "stateTransitionHistory": true },
@@ -736,7 +736,7 @@ Lists all registered agents as Agent Cards:
 
 #### POST /a2a/tasks/send
 
-Submit a task. Request body follows JSON-RPC 2.0 format:
+提交任务。请求体遵循JSON-RPC 2.0格式：
 
 ```json
 {
@@ -746,14 +746,14 @@ Submit a task. Request body follows JSON-RPC 2.0 format:
   "params": {
     "message": {
       "role": "user",
-      "parts": [{ "type": "text", "text": "Review this code for security issues" }]
+      "parts": [{ "type": "text", "text": "审查此代码的安全问题" }]
     },
     "sessionId": "optional-session-id"
   }
 }
 ```
 
-Response (completed task):
+响应（已完成的任务）：
 
 ```json
 {
@@ -763,11 +763,11 @@ Response (completed task):
   "messages": [
     {
       "role": "user",
-      "parts": [{ "type": "text", "text": "Review this code for security issues" }]
+      "parts": [{ "type": "text", "text": "审查此代码的安全问题" }]
     },
     {
       "role": "agent",
-      "parts": [{ "type": "text", "text": "I found 2 potential issues..." }]
+      "parts": [{ "type": "text", "text": "我发现了2个潜在问题..." }]
     }
   ],
   "artifacts": []
@@ -776,17 +776,17 @@ Response (completed task):
 
 #### GET /a2a/tasks/{id}
 
-Poll for task status. Returns `404` if the task is not found or has been evicted.
+轮询任务状态。如果任务未找到或已被逐出，返回`404`。
 
 #### POST /a2a/tasks/{id}/cancel
 
-Cancel a running task. Sets its status to `Cancelled`. Returns `404` if the task is not found.
+取消运行中的任务。将其状态设置为`Cancelled`。如果任务未找到，返回`404`。
 
 ---
 
-### A2A Configuration
+### A2A配置
 
-A2A is configured in `config.toml` under the `[a2a]` section:
+A2A在`config.toml`的`[a2a]`部分配置：
 
 ```toml
 [a2a]
@@ -802,54 +802,54 @@ name = "data-analyst"
 url = "https://data.example.com"
 ```
 
-The `A2aConfig` struct:
+`A2aConfig`结构体：
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 描述 |
 |-------|------|---------|-------------|
-| `enabled` | `bool` | `false` | Whether A2A endpoints are active |
-| `listen_path` | `String` | `"/a2a"` | Base path for A2A endpoints |
-| `external_agents` | `Vec<ExternalAgent>` | `[]` | External agents to discover at boot |
+| `enabled` | `bool` | `false` | A2A端点是否激活 |
+| `listen_path` | `String` | `"/a2a"` | A2A端点的基本路径 |
+| `external_agents` | `Vec<ExternalAgent>` | `[]` | 启动时要发现的外部代理 |
 
-Each `ExternalAgent`:
+每个`ExternalAgent`：
 
-| Field | Type | Description |
+| 字段 | 类型 | 描述 |
 |-------|------|-------------|
-| `name` | `String` | Display name for this external agent |
-| `url` | `String` | Base URL where the agent's card is published |
+| `name` | `String` | 此外部代理的显示名称 |
+| `url` | `String` | 代理卡片发布的基本URL |
 
-If `a2a` is `None` (not present in config), all A2A features are disabled. The A2A endpoints are always registered in the router but the discovery and task store functionality requires `enabled = true`.
+如果`a2a`为`None`（配置中不存在），所有A2A功能都将被禁用。A2A端点始终注册在路由器中，但发现和任务存储功能需要`enabled = true`。
 
 ---
 
-## Security
+## 安全性
 
-### MCP Security
+### MCP安全性
 
-**Subprocess Sandboxing**: Stdio MCP servers run with `env_clear()` -- the subprocess environment is completely cleared. Only explicitly whitelisted environment variables (listed in the `env` field) plus `PATH` are passed through. This prevents leaking secrets to untrusted MCP server processes.
+**子进程沙箱**：Stdio MCP服务器使用`env_clear()`运行——子进程环境被完全清除。只有明确列入白名单的环境变量（在`env`字段中列出）和`PATH`会被传递。这防止了向不受信任的MCP服务器进程泄露秘密。
 
-**Path Traversal Prevention**: The command path for stdio MCP servers is validated to reject `..` sequences.
+**路径遍历防护**：stdio MCP服务器的命令路径会进行验证，拒绝包含`..`的序列。
 
-**SSRF Protection**: SSE transport URLs are checked against known metadata endpoints (169.254.169.254, metadata.google) to prevent SSRF attacks.
+**SSRF防护**：SSE传输URL会检查已知元数据端点（169.254.169.254， metadata.google）以防止SSRF攻击。
 
-**Request Timeout**: All MCP requests have a configurable timeout (default 30 seconds) to prevent hung connections.
+**请求超时**：所有MCP请求都有可配置的超时时间（默认30秒），防止连接挂起。
 
-**Message Size Limit**: The stdio MCP server enforces a 10 MB maximum message size to prevent out-of-memory attacks. Oversized messages are drained and rejected.
+**消息大小限制**：stdio MCP服务器强制执行10 MB的最大消息大小，防止内存耗尽攻击。超大的消息会被排空并拒绝。
 
-### A2A Security
+### A2A安全性
 
-**Rate Limiting**: A2A endpoints go through the same GCRA rate limiter as all other API endpoints.
+**速率限制**：A2A端点与所有其他API端点一样，经过相同的GCRA速率限制器。
 
-**API Authentication**: When `api_key` is set in the kernel config, all API endpoints (including A2A) require a `Authorization: Bearer <key>` header. The exception is `/.well-known/agent.json` and the health endpoint which are typically public.
+**API认证**：当在内核配置中设置了`api_key`时，所有API端点（包括A2A）都需要`Authorization: Bearer <key>`头。例外的是`/.well-known/agent.json`和健康检查端点，它们通常是公开的。
 
-**Task Store Bounds**: The `A2aTaskStore` is bounded (default 1000 tasks) with FIFO eviction of completed/failed/cancelled tasks, preventing memory exhaustion from task accumulation.
+**任务存储边界**：`A2aTaskStore`是有界的（默认1000个任务），对已完成/失败/取消的任务进行FIFO逐出，防止因任务累积导致内存耗尽。
 
-**External Agent Discovery**: The `A2aClient` uses a 30-second timeout and sends a `User-Agent: OpenFang/0.1 A2A` header. Failed discoveries are logged but do not block kernel boot.
+**外部代理发现**：`A2aClient`使用30秒超时，并发送`User-Agent: OpenFang/0.1 A2A`头。失败的发现会被记录，但不会阻止内核启动。
 
-### Kernel-Level Protection
+### 内核级防护
 
-Both MCP and A2A tool execution flows through the same security pipeline as all other tool calls:
-- Capability-based access control (agents only get tools they are authorized for)
-- Tool result truncation (50K character hard cap)
-- Universal 60-second tool execution timeout
-- Loop guard detection (blocks repetitive tool call patterns)
-- Taint tracking on data flowing between tools
+MCP和A2A工具执行都流经与所有其他工具调用相同的安全管道：
+- 基于能力的访问控制（代理只能获得其授权的工具）
+- 工具结果截断（50K字符硬限制）
+- 全局60秒工具执行超时
+- 循环防护检测（阻止重复的工具调用模式）
+- 工具间数据流的污点跟踪

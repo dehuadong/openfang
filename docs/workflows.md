@@ -1,172 +1,172 @@
-# Workflow Engine Guide
+# 工作流引擎指南
 
-## Overview
+## 概述
 
-The OpenFang workflow engine enables multi-step agent pipelines -- orchestrated sequences of tasks where each step routes work to a specific agent, and output from one step flows as input to the next. Workflows let you compose complex behaviors from simple, single-purpose agents without writing any Rust code.
+OpenFang工作流引擎支持多步骤智能体管道——一种任务编排序列，其中每个步骤将工作路由到特定智能体，且上一个步骤的输出作为下一个步骤的输入。工作流允许您通过简单、单一用途的智能体组合出复杂行为，而无需编写任何Rust代码。
 
-Use workflows when you need to:
+在以下场景中使用工作流：
 
-- Chain multiple agents together in a processing pipeline (e.g., research then write then review).
-- Fan work out to several agents in parallel and collect their results.
-- Conditionally branch execution based on an earlier step's output.
-- Iterate a step in a loop until a quality gate is met.
-- Build reproducible, auditable multi-agent processes that can be triggered via API or CLI.
+- 在处理管道中串联多个智能体（例如，研究→撰写→评审）
+- 将工作并行分发到多个智能体并收集结果
+- 根据先前步骤的输出进行条件分支执行
+- 循环迭代某个步骤直到满足质量标准
+- 构建可重现、可审计的多智能体流程，可通过API或CLI触发
 
-The implementation lives in `openfang-kernel/src/workflow.rs`. The workflow engine is decoupled from the kernel through closures -- it never directly owns or references the kernel, making it testable in isolation.
+实现代码位于 `openfang-kernel/src/workflow.rs` 中。工作流引擎通过闭包与内核解耦——它从不直接拥有或引用内核，因此可以独立测试。
 
 ---
 
-## Core Types
+## 核心类型
 
-| Rust type | Description |
+| Rust类型 | 描述 |
 |---|---|
-| `WorkflowId(Uuid)` | Unique identifier for a workflow definition. |
-| `WorkflowRunId(Uuid)` | Unique identifier for a running workflow instance. |
-| `Workflow` | A named definition containing a list of `WorkflowStep` entries. |
-| `WorkflowStep` | A single step: agent reference, prompt template, mode, timeout, error handling. |
-| `WorkflowRun` | A running instance: tracks state, step results, final output, timestamps. |
-| `WorkflowRunState` | Enum: `Pending`, `Running`, `Completed`, `Failed`. |
-| `StepResult` | Result from one step: agent info, output text, token counts, duration. |
-| `WorkflowEngine` | The engine itself: stores definitions and runs in `Arc<RwLock<HashMap>>`. |
+| `WorkflowId(Uuid)` | 工作流定义的唯一标识符 |
+| `WorkflowRunId(Uuid)` | 运行中工作流实例的唯一标识符 |
+| `Workflow` | 包含一系列 `WorkflowStep` 条目的命名定义 |
+| `WorkflowStep` | 单个步骤：智能体引用、提示模板、模式、超时、错误处理 |
+| `WorkflowRun` | 运行中的实例：跟踪状态、步骤结果、最终输出、时间戳 |
+| `WorkflowRunState` | 枚举：`Pending`（等待中）、`Running`（运行中）、`Completed`（已完成）、`Failed`（失败） |
+| `StepResult` | 单步结果：智能体信息、输出文本、令牌计数、耗时 |
+| `WorkflowEngine` | 引擎本身：在 `Arc<RwLock<HashMap>>` 中存储定义并运行 |
 
 ---
 
-## Workflow Definition
+## 工作流定义
 
-Workflows are registered via the REST API as JSON. The top-level structure is:
+工作流通过REST API以JSON格式注册。顶层结构为：
 
 ```json
 {
   "name": "my-pipeline",
-  "description": "Describe what the workflow does",
+  "description": "描述工作流的用途",
   "steps": [ ... ]
 }
 ```
 
-The corresponding Rust struct is:
+对应的Rust结构体为：
 
 ```rust
 pub struct Workflow {
-    pub id: WorkflowId,            // Auto-assigned on creation
-    pub name: String,              // Human-readable name
-    pub description: String,       // What this workflow does
-    pub steps: Vec<WorkflowStep>,  // Ordered list of steps
-    pub created_at: DateTime<Utc>, // Auto-assigned on creation
+    pub id: WorkflowId,            // 创建时自动分配
+    pub name: String,              // 人类可读的名称
+    pub description: String,       // 工作流用途描述
+    pub steps: Vec<WorkflowStep>,  // 有序的步骤列表
+    pub created_at: DateTime<Utc>, // 创建时自动分配
 }
 ```
 
 ---
 
-## Step Configuration
+## 步骤配置
 
-Each step in the `steps` array has the following fields:
+`steps` 数组中的每个步骤包含以下字段：
 
-| JSON field | Rust field | Type | Default | Description |
+| JSON字段 | Rust字段 | 类型 | 默认值 | 描述 |
 |---|---|---|---|---|
-| `name` | `name` | `String` | `"step"` | Step name for logging and display. |
-| `agent_name` | `agent` | `StepAgent::ByName` | -- | Reference an agent by its name (first match). Mutually exclusive with `agent_id`. |
-| `agent_id` | `agent` | `StepAgent::ById` | -- | Reference an agent by its UUID. Mutually exclusive with `agent_name`. |
-| `prompt` | `prompt_template` | `String` | `"{{input}}"` | Prompt template with variable placeholders. |
-| `mode` | `mode` | `StepMode` | `"sequential"` | Execution mode (see below). |
-| `timeout_secs` | `timeout_secs` | `u64` | `120` | Maximum time in seconds before the step times out. |
-| `error_mode` | `error_mode` | `ErrorMode` | `"fail"` | How to handle errors (see below). |
-| `max_retries` | (inside `ErrorMode::Retry`) | `u32` | `3` | Number of retries when `error_mode` is `"retry"`. |
-| `output_var` | `output_var` | `Option<String>` | `null` | If set, stores this step's output in a named variable for later reference. |
-| `condition` | (inside `StepMode::Conditional`) | `String` | `""` | Substring to match in previous output (case-insensitive). |
-| `max_iterations` | (inside `StepMode::Loop`) | `u32` | `5` | Maximum loop iterations before forced termination. |
-| `until` | (inside `StepMode::Loop`) | `String` | `""` | Substring to match in output to terminate the loop (case-insensitive). |
+| `name` | `name` | `String` | `"step"` | 用于日志和显示的步骤名称 |
+| `agent_name` | `agent` | `StepAgent::ByName` | -- | 通过名称引用智能体（首个匹配）。与 `agent_id` 互斥 |
+| `agent_id` | `agent` | `StepAgent::ById` | -- | 通过UUID引用智能体。与 `agent_name` 互斥 |
+| `prompt` | `prompt_template` | `String` | `"{{input}}"` | 包含变量占位符的提示模板 |
+| `mode` | `mode` | `StepMode` | `"sequential"` | 执行模式（见下文） |
+| `timeout_secs` | `timeout_secs` | `u64` | `120` | 步骤超时前的最大秒数 |
+| `error_mode` | `error_mode` | `ErrorMode` | `"fail"` | 错误处理方式（见下文） |
+| `max_retries` | （位于 `ErrorMode::Retry` 内部） | `u32` | `3` | 当 `error_mode` 为 `"retry"` 时的重试次数 |
+| `output_var` | `output_var` | `Option<String>` | `null` | 若设置，将此步骤的输出存储在命名变量中以供后续引用 |
+| `condition` | （位于 `StepMode::Conditional` 内部） | `String` | `""` | 在前一输出中匹配的子字符串（不区分大小写） |
+| `max_iterations` | （位于 `StepMode::Loop` 内部） | `u32` | `5` | 强制终止前的最大循环迭代次数 |
+| `until` | （位于 `StepMode::Loop` 内部） | `String` | `""` | 用于终止循环的输出中子字符串匹配（不区分大小写） |
 
-### Agent Resolution
+### 智能体解析
 
-Every step must specify exactly one of `agent_name` or `agent_id`. The `StepAgent` enum is:
+每个步骤必须且只能指定 `agent_name` 或 `agent_id` 中的一个。`StepAgent` 枚举定义为：
 
 ```rust
 pub enum StepAgent {
-    ById { id: String },    // UUID of an existing agent
-    ByName { name: String }, // Name match (first agent with this name)
+    ById { id: String },    // 现有智能体的UUID
+    ByName { name: String }, // 名称匹配（具有此名称的第一个智能体）
 }
 ```
 
-If the agent cannot be resolved at execution time, the workflow fails with `"Agent not found for step '<name>'"`.
+如果在执行时无法解析智能体，工作流将失败并显示错误信息 `"Agent not found for step '<name>'"`。
 
 ---
 
-## Step Modes
+## 步骤模式
 
-The `mode` field controls how a step executes relative to other steps in the workflow.
+`mode` 字段控制步骤相对于工作流中其他步骤的执行方式。
 
-### Sequential (default)
+### 顺序模式（默认）
 
 ```json
 { "mode": "sequential" }
 ```
 
-The step runs after the previous step completes. The previous step's output becomes `{{input}}` for this step. This is the default mode when `mode` is omitted.
+该步骤在前一步骤完成后运行。前一步骤的输出成为此步骤的 `{{input}}`。当省略 `mode` 时，此为默认模式。
 
-### Fan-Out
+### 分发模式
 
 ```json
 { "mode": "fan_out" }
 ```
 
-Fan-out steps run **in parallel**. The engine collects all consecutive `fan_out` steps and launches them simultaneously using `futures::future::join_all`. All fan-out steps receive the same `{{input}}` -- the output from the last step that ran before the fan-out group.
+分发步骤**并行**运行。引擎收集所有连续的 `fan_out` 步骤，并使用 `futures::future::join_all` 同时启动它们。所有分发步骤接收相同的 `{{input}}`——即分发组前最后运行的步骤的输出。
 
-If any fan-out step fails or times out, the entire workflow fails immediately.
+如果任何分发步骤失败或超时，整个工作流将立即失败。
 
-### Collect
+### 收集模式
 
 ```json
 { "mode": "collect" }
 ```
 
-The `collect` step gathers all outputs from the preceding fan-out group. It does not execute an agent -- it is a **data-only** step that joins all accumulated outputs with the separator `"\n\n---\n\n"` and sets the result as `{{input}}` for subsequent steps.
+`collect` 步骤收集先前分发组的所有输出。它**不执行智能体**——这是一个**仅处理数据**的步骤，将所有累积输出用分隔符 `"\n\n---\n\n"` 连接，并将结果设置为后续步骤的 `{{input}}`。
 
-A typical fan-out/collect pattern:
+典型的分发/收集模式：
 
 ```
-step 1: fan_out  -->  runs in parallel
-step 2: fan_out  -->  runs in parallel
-step 3: collect  -->  joins outputs from steps 1 and 2
-step 4: sequential --> receives joined output as {{input}}
+步骤1: fan_out  -->  并行运行
+步骤2: fan_out  -->  并行运行
+步骤3: collect  -->  合并步骤1和2的输出
+步骤4: sequential --> 接收合并后的输出作为 {{input}}
 ```
 
-### Conditional
+### 条件模式
 
 ```json
 { "mode": "conditional", "condition": "ERROR" }
 ```
 
-The step only executes if the previous step's output **contains** the `condition` substring (case-insensitive comparison via `to_lowercase().contains()`). If the condition is not met, the step is skipped entirely and `{{input}}` is not modified.
+仅当前一步骤的输出**包含** `condition` 子字符串时（通过 `to_lowercase().contains()` 进行不区分大小写比较），该步骤才执行。如果条件不满足，该步骤被完全跳过，`{{input}}` 保持不变。
 
-When the condition is met, the step executes like a sequential step.
+当条件满足时，该步骤像顺序步骤一样执行。
 
-### Loop
+### 循环模式
 
 ```json
 { "mode": "loop", "max_iterations": 5, "until": "APPROVED" }
 ```
 
-The step repeats up to `max_iterations` times. After each iteration, the engine checks whether the output **contains** the `until` substring (case-insensitive). If found, the loop terminates early.
+该步骤最多重复 `max_iterations` 次。每次迭代后，引擎检查输出是否**包含** `until` 子字符串（不区分大小写）。如果找到，则提前终止循环。
 
-Each iteration feeds its output back as `{{input}}` for the next iteration. Step results are recorded with names like `"refine (iter 1)"`, `"refine (iter 2)"`, etc.
+每次迭代将其输出反馈为下一次迭代的 `{{input}}`。步骤结果以 `"refine (iter 1)"`、`"refine (iter 2)"` 等形式记录。
 
-If the `until` condition is never met, the loop runs exactly `max_iterations` times and continues to the next step with the last iteration's output.
+如果始终未满足 `until` 条件，循环将精确运行 `max_iterations` 次，并使用最后一次迭代的输出继续执行下一步。
 
 ---
 
-## Variable Substitution
+## 变量替换
 
-Prompt templates support two kinds of variable references:
+提示模板支持两种变量引用：
 
-### `{{input}}` -- Previous step output
+### `{{input}}` —— 前一步骤的输出
 
-Always available. Contains the output from the immediately preceding step (or the workflow's initial input for the first step).
+始终可用。包含紧邻的前一步骤的输出（对于第一步，包含工作流的初始输入）。
 
-### `{{variable_name}}` -- Named variables
+### `{{variable_name}}` —— 命名变量
 
-When a step has `"output_var": "my_var"`, its output is stored in a variable map under the key `my_var`. Any subsequent step can reference it with `{{my_var}}` in its prompt template.
+当某个步骤设置了 `"output_var": "my_var"` 时，其输出将存储在变量映射中，键为 `my_var`。任何后续步骤都可以在其提示模板中使用 `{{my_var}}` 引用该变量。
 
-The expansion logic (from `WorkflowEngine::expand_variables`):
+展开逻辑（来自 `WorkflowEngine::expand_variables`）：
 
 ```rust
 fn expand_variables(template: &str, input: &str, vars: &HashMap<String, String>) -> String {
@@ -178,73 +178,73 @@ fn expand_variables(template: &str, input: &str, vars: &HashMap<String, String>)
 }
 ```
 
-Variables persist for the entire workflow run. A later step can overwrite a variable by using the same `output_var` name.
+变量在整个工作流运行期间持续存在。后续步骤可通过使用相同的 `output_var` 名称来覆盖变量。
 
-**Example**: A three-step workflow where step 3 references outputs from both step 1 and step 2:
+**示例**：一个三步工作流，其中步骤3引用了步骤1和步骤2的输出：
 
 ```json
 {
   "steps": [
-    { "name": "research", "output_var": "research_output", "prompt": "Research: {{input}}" },
-    { "name": "outline",  "output_var": "outline_output",  "prompt": "Outline based on: {{input}}" },
-    { "name": "combine",  "prompt": "Write article.\nResearch: {{research_output}}\nOutline: {{outline_output}}" }
+    { "name": "research", "output_var": "research_output", "prompt": "研究内容：{{input}}" },
+    { "name": "outline",  "output_var": "outline_output",  "prompt": "基于以下内容创建大纲：{{input}}" },
+    { "name": "combine",  "prompt": "撰写文章。\n研究内容：{{research_output}}\n大纲：{{outline_output}}" }
   ]
 }
 ```
 
 ---
 
-## Error Handling
+## 错误处理
 
-Each step has an `error_mode` that controls behavior when the step fails or times out.
+每个步骤都有 `error_mode` 字段，用于控制步骤失败或超时时的行为。
 
-### Fail (default)
+### 失败模式（默认）
 
 ```json
 { "error_mode": "fail" }
 ```
 
-The workflow aborts immediately. The run state is set to `Failed`, the error message is recorded, and `completed_at` is set. The error message format is `"Step '<name>' failed: <error>"` or `"Step '<name>' timed out after <N>s"`.
+工作流立即中止。运行状态设置为 `Failed`，记录错误消息，并设置 `completed_at`。错误消息格式为 `"Step '<name>' failed: <error>"` 或 `"Step '<name>' timed out after <N>s"`。
 
-### Skip
+### 跳过模式
 
 ```json
 { "error_mode": "skip" }
 ```
 
-The step is silently skipped on error or timeout. A warning is logged, but the workflow continues. The `{{input}}` for the next step remains unchanged (it keeps the value from before the skipped step). No `StepResult` is recorded for the skipped step.
+步骤在出错或超时时被静默跳过。记录警告，但工作流继续执行。下一步的 `{{input}}` 保持不变（保留跳过步骤之前的值）。被跳过的步骤不会记录 `StepResult`。
 
-### Retry
+### 重试模式
 
 ```json
 { "error_mode": "retry", "max_retries": 3 }
 ```
 
-The step is retried up to `max_retries` times after the initial attempt (so `max_retries: 3` means up to 4 total attempts: 1 initial + 3 retries). Each attempt gets the full `timeout_secs` budget independently. If all attempts fail, the workflow aborts with `"Step '<name>' failed after <N> retries: <last_error>"`.
+初始尝试后，步骤最多重试 `max_retries` 次（因此 `max_retries: 3` 意味着最多总共4次尝试：1次初始尝试 + 3次重试）。每次尝试独立享有完整的 `timeout_secs` 预算。如果所有尝试均失败，工作流将中止并显示错误信息 `"Step '<name>' failed after <N> retries: <last_error>"`。
 
-### Timeout Behavior
+### 超时行为
 
-Every step execution is wrapped in `tokio::time::timeout(Duration::from_secs(step.timeout_secs), ...)`. The default timeout is 120 seconds. Timeouts are treated as errors and handled according to the step's `error_mode`.
+每个步骤执行都包装在 `tokio::time::timeout(Duration::from_secs(step.timeout_secs), ...)` 中。默认超时时间为120秒。超时被视为错误，并根据步骤的 `error_mode` 进行处理。
 
-For fan-out steps, each parallel step gets its own timeout individually.
+对于分发步骤，每个并行步骤独立享有自己的超时。
 
 ---
 
-## Examples
+## 示例
 
-### Example 1: Code Review Pipeline
+### 示例1：代码审查管道
 
-A sequential pipeline where code is analyzed, reviewed, and a summary is produced.
+一个顺序管道，代码经过分析、审查并生成总结报告。
 
 ```json
 {
   "name": "code-review-pipeline",
-  "description": "Analyze code, review for issues, and produce a summary report",
+  "description": "分析代码，审查问题，生成总结报告",
   "steps": [
     {
       "name": "analyze",
       "agent_name": "code-reviewer",
-      "prompt": "Analyze the following code for bugs, style issues, and security vulnerabilities:\n\n{{input}}",
+      "prompt": "分析以下代码中的错误、风格问题和安全漏洞：\n\n{{input}}",
       "mode": "sequential",
       "timeout_secs": 180,
       "error_mode": "fail",
@@ -253,7 +253,7 @@ A sequential pipeline where code is analyzed, reviewed, and a summary is produce
     {
       "name": "security-check",
       "agent_name": "security-auditor",
-      "prompt": "Review this code analysis for security issues. Flag anything critical:\n\n{{analysis}}",
+      "prompt": "审查此代码分析中的安全问题。标记任何关键问题：\n\n{{analysis}}",
       "mode": "sequential",
       "timeout_secs": 120,
       "error_mode": "retry",
@@ -263,7 +263,7 @@ A sequential pipeline where code is analyzed, reviewed, and a summary is produce
     {
       "name": "summary",
       "agent_name": "writer",
-      "prompt": "Write a concise code review summary.\n\nCode Analysis:\n{{analysis}}\n\nSecurity Review:\n{{security_review}}",
+      "prompt": "撰写简洁的代码审查总结。\n\n代码分析：\n{{analysis}}\n\n安全审查：\n{{security_review}}",
       "mode": "sequential",
       "timeout_secs": 60,
       "error_mode": "fail"
@@ -272,19 +272,19 @@ A sequential pipeline where code is analyzed, reviewed, and a summary is produce
 }
 ```
 
-### Example 2: Research and Write Article
+### 示例2：研究与撰写文章
 
-Research a topic, outline it, then write -- with a conditional fact-check step.
+研究主题，创建大纲，撰写文章——并带有条件事实核查步骤。
 
 ```json
 {
   "name": "research-and-write",
-  "description": "Research a topic, outline, write, and optionally fact-check",
+  "description": "研究主题，创建大纲，撰写文章，可选事实核查",
   "steps": [
     {
       "name": "research",
       "agent_name": "researcher",
-      "prompt": "Research the following topic thoroughly. Cite sources where possible:\n\n{{input}}",
+      "prompt": "深入研究以下主题。尽可能引用来源：\n\n{{input}}",
       "mode": "sequential",
       "timeout_secs": 300,
       "error_mode": "retry",
@@ -294,7 +294,7 @@ Research a topic, outline it, then write -- with a conditional fact-check step.
     {
       "name": "outline",
       "agent_name": "planner",
-      "prompt": "Create a detailed article outline based on this research:\n\n{{research}}",
+      "prompt": "基于此研究创建详细文章大纲：\n\n{{research}}",
       "mode": "sequential",
       "timeout_secs": 60,
       "output_var": "outline"
@@ -302,7 +302,7 @@ Research a topic, outline it, then write -- with a conditional fact-check step.
     {
       "name": "write",
       "agent_name": "writer",
-      "prompt": "Write a complete article.\n\nOutline:\n{{outline}}\n\nResearch:\n{{research}}",
+      "prompt": "撰写完整文章。\n\n大纲：\n{{outline}}\n\n研究内容：\n{{research}}",
       "mode": "sequential",
       "timeout_secs": 300,
       "output_var": "article"
@@ -310,7 +310,7 @@ Research a topic, outline it, then write -- with a conditional fact-check step.
     {
       "name": "fact-check",
       "agent_name": "analyst",
-      "prompt": "Fact-check this article and note any claims that need verification:\n\n{{article}}",
+      "prompt": "事实核查此文章，并标记需要验证的声明：\n\n{{article}}",
       "mode": "conditional",
       "condition": "claim",
       "timeout_secs": 120,
@@ -320,21 +320,21 @@ Research a topic, outline it, then write -- with a conditional fact-check step.
 }
 ```
 
-The fact-check step only runs if the article contains the word "claim" (case-insensitive). If the fact-check agent fails, the workflow continues with the article as-is.
+事实核查步骤仅在文章包含单词"claim"（不区分大小写）时运行。如果事实核查智能体失败，工作流将继续进行，文章保持原样。
 
-### Example 3: Multi-Agent Brainstorm (Fan-Out + Collect)
+### 示例3：多智能体头脑风暴（分发+收集）
 
-Three agents brainstorm in parallel, then a fourth agent synthesizes their ideas.
+三个智能体并行头脑风暴，然后第四个智能体综合他们的想法。
 
 ```json
 {
   "name": "brainstorm",
-  "description": "Parallel brainstorm with 3 agents, then synthesize",
+  "description": "三智能体并行头脑风暴，然后综合",
   "steps": [
     {
       "name": "creative-ideas",
       "agent_name": "writer",
-      "prompt": "Brainstorm 5 creative ideas for: {{input}}",
+      "prompt": "为以下主题头脑风暴5个创意想法：{{input}}",
       "mode": "fan_out",
       "timeout_secs": 60,
       "output_var": "creative"
@@ -342,7 +342,7 @@ Three agents brainstorm in parallel, then a fourth agent synthesizes their ideas
     {
       "name": "technical-ideas",
       "agent_name": "architect",
-      "prompt": "Brainstorm 5 technically feasible ideas for: {{input}}",
+      "prompt": "为以下主题头脑风暴5个技术上可行的想法：{{input}}",
       "mode": "fan_out",
       "timeout_secs": 60,
       "output_var": "technical"
@@ -350,7 +350,7 @@ Three agents brainstorm in parallel, then a fourth agent synthesizes their ideas
     {
       "name": "business-ideas",
       "agent_name": "analyst",
-      "prompt": "Brainstorm 5 ideas with strong business potential for: {{input}}",
+      "prompt": "为以下主题头脑风暴5个具有强大商业潜力的想法：{{input}}",
       "mode": "fan_out",
       "timeout_secs": 60,
       "output_var": "business"
@@ -364,7 +364,7 @@ Three agents brainstorm in parallel, then a fourth agent synthesizes their ideas
     {
       "name": "synthesize",
       "agent_name": "orchestrator",
-      "prompt": "You received brainstorm results from three perspectives. Synthesize them into the top 5 actionable ideas, ranked by impact:\n\n{{input}}",
+      "prompt": "您收到了来自三个视角的头脑风暴结果。将它们综合为前5个可操作的想法，按影响力排序：\n\n{{input}}",
       "mode": "sequential",
       "timeout_secs": 120
     }
@@ -372,21 +372,21 @@ Three agents brainstorm in parallel, then a fourth agent synthesizes their ideas
 }
 ```
 
-The three fan-out steps run in parallel. The `collect` step joins their outputs with `---` separators. The `synthesize` step receives the combined output.
+三个分发步骤并行运行。`collect` 步骤用 `---` 分隔符合并它们的输出。`synthesize` 步骤接收合并后的输出。
 
-### Example 4: Iterative Refinement (Loop)
+### 示例4：迭代优化（循环）
 
-An agent refines a draft until it meets a quality bar.
+智能体优化草稿直到满足质量标准。
 
 ```json
 {
   "name": "iterative-refinement",
-  "description": "Refine a document until approved or max iterations reached",
+  "description": "优化文档直到获得批准或达到最大迭代次数",
   "steps": [
     {
       "name": "first-draft",
       "agent_name": "writer",
-      "prompt": "Write a first draft about: {{input}}",
+      "prompt": "撰写关于以下内容的首稿：{{input}}",
       "mode": "sequential",
       "timeout_secs": 120,
       "output_var": "draft"
@@ -394,7 +394,7 @@ An agent refines a draft until it meets a quality bar.
     {
       "name": "review-and-refine",
       "agent_name": "code-reviewer",
-      "prompt": "Review this draft. If it meets quality standards, respond with APPROVED at the start. Otherwise, provide specific feedback and a revised version:\n\n{{input}}",
+      "prompt": "审查此草稿。如果符合质量标准，请在回复开头回复APPROVED。否则，提供具体反馈和修订版本：\n\n{{input}}",
       "mode": "loop",
       "max_iterations": 4,
       "until": "APPROVED",
@@ -406,137 +406,137 @@ An agent refines a draft until it meets a quality bar.
 }
 ```
 
-The loop runs the reviewer up to 4 times. Each iteration receives the previous iteration's output as `{{input}}`. Once the reviewer includes "APPROVED" in its response, the loop terminates early.
+循环最多运行评审员4次。每次迭代接收上一次迭代的输出作为 `{{input}}`。一旦评审员在响应中包含"APPROVED"，循环提前终止。
 
 ---
 
-## Trigger Engine
+## 触发器引擎
 
-The trigger engine (`openfang-kernel/src/triggers.rs`) provides event-driven automation. Triggers watch the kernel's event bus and automatically send messages to agents when matching events arrive.
+触发器引擎（`openfang-kernel/src/triggers.rs`）提供事件驱动的自动化功能。触发器监听内核的事件总线，并在匹配事件到达时自动向智能体发送消息。
 
-### Core Types
+### 核心类型
 
-| Rust type | Description |
+| Rust类型 | 描述 |
 |---|---|
-| `TriggerId(Uuid)` | Unique identifier for a trigger. |
-| `Trigger` | A registered trigger: agent, pattern, prompt template, fire count, limits. |
-| `TriggerPattern` | Enum defining which events to match. |
-| `TriggerEngine` | The engine: `DashMap`-backed concurrent storage with agent-to-trigger index. |
+| `TriggerId(Uuid)` | 触发器的唯一标识符 |
+| `Trigger` | 已注册的触发器：智能体、模式、提示模板、触发次数、限制 |
+| `TriggerPattern` | 定义要匹配哪些事件的枚举 |
+| `TriggerEngine` | 引擎：基于 `DashMap` 的并发存储，带有智能体到触发器的索引 |
 
-### Trigger Definition
+### 触发器定义
 
 ```rust
 pub struct Trigger {
     pub id: TriggerId,
-    pub agent_id: AgentId,         // Which agent receives the message
-    pub pattern: TriggerPattern,   // What events to match
-    pub prompt_template: String,   // Template with {{event}} placeholder
-    pub enabled: bool,             // Can be toggled on/off
+    pub agent_id: AgentId,         // 接收消息的智能体
+    pub pattern: TriggerPattern,   // 要匹配的事件
+    pub prompt_template: String,   // 带有 {{event}} 占位符的模板
+    pub enabled: bool,             // 可启用/禁用
     pub created_at: DateTime<Utc>,
-    pub fire_count: u64,           // How many times it has fired
-    pub max_fires: u64,            // 0 = unlimited
+    pub fire_count: u64,           // 已触发次数
+    pub max_fires: u64,            // 0 = 无限制
 }
 ```
 
-### Event Patterns
+### 事件模式
 
-The `TriggerPattern` enum supports 9 matching modes:
+`TriggerPattern` 枚举支持9种匹配模式：
 
-| Pattern | JSON | Description |
+| 模式 | JSON | 描述 |
 |---|---|---|
-| `All` | `"all"` | Matches every event (wildcard). |
-| `Lifecycle` | `"lifecycle"` | Matches any lifecycle event (spawned, started, terminated, etc.). |
-| `AgentSpawned` | `{"agent_spawned": {"name_pattern": "coder"}}` | Matches when an agent with a name containing `name_pattern` is spawned. Use `"*"` for any agent. |
-| `AgentTerminated` | `"agent_terminated"` | Matches when any agent terminates or crashes. |
-| `System` | `"system"` | Matches any system event (health checks, quota warnings, etc.). |
-| `SystemKeyword` | `{"system_keyword": {"keyword": "quota"}}` | Matches system events whose debug representation contains the keyword (case-insensitive). |
-| `MemoryUpdate` | `"memory_update"` | Matches any memory change event. |
-| `MemoryKeyPattern` | `{"memory_key_pattern": {"key_pattern": "config"}}` | Matches memory updates where the key contains `key_pattern`. Use `"*"` for any key. |
-| `ContentMatch` | `{"content_match": {"substring": "error"}}` | Matches any event whose human-readable description contains the substring (case-insensitive). |
+| `All` | `"all"` | 匹配每个事件（通配符） |
+| `Lifecycle` | `"lifecycle"` | 匹配任何生命周期事件（生成、启动、终止等） |
+| `AgentSpawned` | `{"agent_spawned": {"name_pattern": "coder"}}` | 当具有包含 `name_pattern` 名称的智能体被生成时匹配。使用 `"*"` 匹配任何智能体 |
+| `AgentTerminated` | `"agent_terminated"` | 当任何智能体终止或崩溃时匹配 |
+| `System` | `"system"` | 匹配任何系统事件（健康检查、配额警告等） |
+| `SystemKeyword` | `{"system_keyword": {"keyword": "quota"}}` | 匹配调试表示中包含关键字的系统事件（不区分大小写） |
+| `MemoryUpdate` | `"memory_update"` | 匹配任何内存更改事件 |
+| `MemoryKeyPattern` | `{"memory_key_pattern": {"key_pattern": "config"}}` | 匹配键包含 `key_pattern` 的内存更新。使用 `"*"` 匹配任何键 |
+| `ContentMatch` | `{"content_match": {"substring": "error"}}` | 匹配任何人类可读描述中包含子字符串的事件（不区分大小写） |
 
-### Pattern Matching Details
+### 模式匹配详情
 
-The `matches_pattern` function determines how each pattern evaluates:
+`matches_pattern` 函数确定每个模式的评估方式：
 
-- **`All`**: Always returns `true`.
-- **`Lifecycle`**: Checks `EventPayload::Lifecycle(_)`.
-- **`AgentSpawned`**: Checks for `LifecycleEvent::Spawned` where `name.contains(name_pattern)` or `name_pattern == "*"`.
-- **`AgentTerminated`**: Checks for `LifecycleEvent::Terminated` or `LifecycleEvent::Crashed`.
-- **`System`**: Checks `EventPayload::System(_)`.
-- **`SystemKeyword`**: Formats the system event via `Debug` trait, lowercases it, and checks `contains(keyword)`.
-- **`MemoryUpdate`**: Checks `EventPayload::MemoryUpdate(_)`.
-- **`MemoryKeyPattern`**: Checks `delta.key.contains(key_pattern)` or `key_pattern == "*"`.
-- **`ContentMatch`**: Uses the `describe_event()` function to produce a human-readable string, then checks `contains(substring)` (case-insensitive).
+- **`All`**：始终返回 `true`
+- **`Lifecycle`**：检查 `EventPayload::Lifecycle(_)`
+- **`AgentSpawned`**：检查 `LifecycleEvent::Spawned`，且 `name.contains(name_pattern)` 或 `name_pattern == "*"`
+- **`AgentTerminated`**：检查 `LifecycleEvent::Terminated` 或 `LifecycleEvent::Crashed`
+- **`System`**：检查 `EventPayload::System(_)`
+- **`SystemKeyword`**：通过 `Debug` trait 格式化系统事件，转为小写，检查是否 `contains(keyword)`
+- **`MemoryUpdate`**：检查 `EventPayload::MemoryUpdate(_)`
+- **`MemoryKeyPattern`**：检查 `delta.key.contains(key_pattern)` 或 `key_pattern == "*"`
+- **`ContentMatch`**：使用 `describe_event()` 函数生成人类可读字符串，然后检查是否 `contains(substring)`（不区分大小写）
 
-### Prompt Template and `{{event}}`
+### 提示模板和 `{{event}}`
 
-When a trigger fires, the engine replaces `{{event}}` in the `prompt_template` with a human-readable event description. The `describe_event()` function produces strings like:
+当触发器触发时，引擎将 `prompt_template` 中的 `{{event}}` 替换为人类可读的事件描述。`describe_event()` 函数生成的字符串如：
 
-- `"Agent 'coder' (id: <uuid>) was spawned"`
-- `"Agent <uuid> terminated: shutdown requested"`
-- `"Agent <uuid> crashed: out of memory"`
-- `"Kernel started"`
-- `"Quota warning: agent <uuid>, tokens at 85.0%"`
-- `"Health check failed: agent <uuid>, unresponsive for 30s"`
-- `"Memory Created on key 'config' for agent <uuid>"`
-- `"Tool 'web_search' succeeded (450ms): ..."`
+- `"Agent 'coder' (id: <uuid>) was spawned"`（智能体'coder'（ID：<uuid>）已生成）
+- `"Agent <uuid> terminated: shutdown requested"`（智能体<uuid>终止：请求关闭）
+- `"Agent <uuid> crashed: out of memory"`（智能体<uuid>崩溃：内存不足）
+- `"Kernel started"`（内核已启动）
+- `"Quota warning: agent <uuid>, tokens at 85.0%"`（配额警告：智能体<uuid>，令牌使用量85.0%）
+- `"Health check failed: agent <uuid>, unresponsive for 30s"`（健康检查失败：智能体<uuid>，30秒无响应）
+- `"Memory Created on key 'config' for agent <uuid>"`（为智能体<uuid>在键'config'上创建了内存）
+- `"Tool 'web_search' succeeded (450ms): ..."`（工具'web_search'成功（450毫秒）：...）
 
-### Max Fires and Auto-Disable
+### 最大触发次数和自动禁用
 
-When `max_fires` is set to a value greater than 0, the trigger automatically disables itself (sets `enabled = false`) once `fire_count >= max_fires`. Setting `max_fires` to 0 means the trigger fires indefinitely.
+当 `max_fires` 设置为大于0的值时，一旦 `fire_count >= max_fires`，触发器会自动禁用自身（设置 `enabled = false`）。将 `max_fires` 设置为0意味着触发器无限期触发。
 
-### Trigger Use Cases
+### 触发器使用场景
 
-**Monitor agent health:**
+**监控智能体健康：**
 ```json
 {
   "agent_id": "<ops-agent-uuid>",
   "pattern": {"content_match": {"substring": "health check failed"}},
-  "prompt_template": "ALERT: {{event}}. Investigate and report the status of all agents.",
+  "prompt_template": "告警：{{event}}。调查并报告所有智能体的状态。",
   "max_fires": 0
 }
 ```
 
-**React to new agent spawns:**
+**响应新智能体生成：**
 ```json
 {
   "agent_id": "<orchestrator-uuid>",
   "pattern": {"agent_spawned": {"name_pattern": "*"}},
-  "prompt_template": "A new agent was just created: {{event}}. Update the fleet roster.",
+  "prompt_template": "刚刚创建了新智能体：{{event}}。更新编队名单。",
   "max_fires": 0
 }
 ```
 
-**One-shot quota alert:**
+**一次性配额告警：**
 ```json
 {
   "agent_id": "<admin-agent-uuid>",
   "pattern": {"system_keyword": {"keyword": "quota"}},
-  "prompt_template": "Quota event detected: {{event}}. Recommend corrective action.",
+  "prompt_template": "检测到配额事件：{{event}}。建议采取纠正措施。",
   "max_fires": 1
 }
 ```
 
 ---
 
-## API Endpoints
+## API端点
 
-### Workflow Endpoints
+### 工作流端点
 
-#### `POST /api/workflows` -- Create a workflow
+#### `POST /api/workflows` —— 创建工作流
 
-Register a new workflow definition.
+注册新的工作流定义。
 
-**Request body:**
+**请求体：**
 ```json
 {
   "name": "my-pipeline",
-  "description": "Description of the workflow",
+  "description": "工作流的描述",
   "steps": [
     {
       "name": "step-1",
       "agent_name": "researcher",
-      "prompt": "Research: {{input}}",
+      "prompt": "研究内容：{{input}}",
       "mode": "sequential",
       "timeout_secs": 120,
       "error_mode": "fail",
@@ -546,56 +546,56 @@ Register a new workflow definition.
 }
 ```
 
-**Response (201 Created):**
+**响应（201 Created）：**
 ```json
 { "workflow_id": "<uuid>" }
 ```
 
-#### `GET /api/workflows` -- List all workflows
+#### `GET /api/workflows` —— 列出所有工作流
 
-Returns an array of registered workflow summaries.
+返回已注册工作流摘要的数组。
 
-**Response (200 OK):**
+**响应（200 OK）：**
 ```json
 [
   {
     "id": "<uuid>",
     "name": "my-pipeline",
-    "description": "Description of the workflow",
+    "description": "工作流的描述",
     "steps": 3,
     "created_at": "2026-01-15T10:30:00Z"
   }
 ]
 ```
 
-#### `POST /api/workflows/:id/run` -- Execute a workflow
+#### `POST /api/workflows/:id/run` —— 执行工作流
 
-Start a synchronous workflow execution. The call blocks until the workflow completes or fails.
+启动同步工作流执行。该调用会阻塞直到工作流完成或失败。
 
-**Request body:**
+**请求体：**
 ```json
-{ "input": "The initial input text for the first step" }
+{ "input": "第一步的初始输入文本" }
 ```
 
-**Response (200 OK):**
+**响应（200 OK）：**
 ```json
 {
   "run_id": "<uuid>",
-  "output": "Final output from the last step",
+  "output": "最后一步的最终输出",
   "status": "completed"
 }
 ```
 
-**Response (500 Internal Server Error):**
+**响应（500 Internal Server Error）：**
 ```json
 { "error": "Workflow execution failed" }
 ```
 
-#### `GET /api/workflows/:id/runs` -- List workflow runs
+#### `GET /api/workflows/:id/runs` —— 列出工作流运行
 
-Returns all workflow runs (not filtered by workflow ID in the current implementation).
+返回所有工作流运行（当前实现中不按工作流ID过滤）。
 
-**Response (200 OK):**
+**响应（200 OK）：**
 ```json
 [
   {
@@ -609,23 +609,23 @@ Returns all workflow runs (not filtered by workflow ID in the current implementa
 ]
 ```
 
-### Trigger Endpoints
+### 触发器端点
 
-#### `POST /api/triggers` -- Create a trigger
+#### `POST /api/triggers` —— 创建触发器
 
-Register a new event trigger for an agent.
+为智能体注册新的事件触发器。
 
-**Request body:**
+**请求体：**
 ```json
 {
   "agent_id": "<agent-uuid>",
   "pattern": "lifecycle",
-  "prompt_template": "A lifecycle event occurred: {{event}}",
+  "prompt_template": "发生生命周期事件：{{event}}",
   "max_fires": 0
 }
 ```
 
-**Response (201 Created):**
+**响应（201 Created）：**
 ```json
 {
   "trigger_id": "<uuid>",
@@ -633,18 +633,18 @@ Register a new event trigger for an agent.
 }
 ```
 
-#### `GET /api/triggers` -- List all triggers
+#### `GET /api/triggers` —— 列出所有触发器
 
-Optionally filter by agent: `GET /api/triggers?agent_id=<uuid>`
+可选按智能体过滤：`GET /api/triggers?agent_id=<uuid>`
 
-**Response (200 OK):**
+**响应（200 OK）：**
 ```json
 [
   {
     "id": "<uuid>",
     "agent_id": "<agent-uuid>",
     "pattern": "lifecycle",
-    "prompt_template": "Event: {{event}}",
+    "prompt_template": "事件：{{event}}",
     "enabled": true,
     "fire_count": 5,
     "max_fires": 0,
@@ -653,160 +653,160 @@ Optionally filter by agent: `GET /api/triggers?agent_id=<uuid>`
 ]
 ```
 
-#### `PUT /api/triggers/:id` -- Enable/disable a trigger
+#### `PUT /api/triggers/:id` —— 启用/禁用触发器
 
-Toggle a trigger's enabled state.
+切换触发器的启用状态。
 
-**Request body:**
+**请求体：**
 ```json
 { "enabled": false }
 ```
 
-**Response (200 OK):**
+**响应（200 OK）：**
 ```json
 { "status": "updated", "trigger_id": "<uuid>", "enabled": false }
 ```
 
-#### `DELETE /api/triggers/:id` -- Delete a trigger
+#### `DELETE /api/triggers/:id` —— 删除触发器
 
-**Response (200 OK):**
+**响应（200 OK）：**
 ```json
 { "status": "removed", "trigger_id": "<uuid>" }
 ```
 
-**Response (404 Not Found):**
+**响应（404 Not Found）：**
 ```json
 { "error": "Trigger not found" }
 ```
 
 ---
 
-## CLI Commands
+## CLI命令
 
-All workflow and trigger CLI commands require a running OpenFang daemon.
+所有工作流和触发器CLI命令都需要运行中的OpenFang守护进程。
 
-### Workflow Commands
+### 工作流命令
 
 ```
 openfang workflow list
 ```
-Lists all registered workflows with their ID, name, step count, and creation date.
+列出所有已注册的工作流，包括其ID、名称、步骤数和创建日期。
 
 ```
 openfang workflow create <file>
 ```
-Creates a workflow from a JSON file. The file should contain the same JSON structure as the `POST /api/workflows` request body.
+从JSON文件创建工作流。文件应包含与 `POST /api/workflows` 请求体相同的JSON结构。
 
 ```
 openfang workflow run <workflow_id> <input>
 ```
-Executes a workflow by its UUID with the given input text. Blocks until completion and prints the output.
+通过UUID执行工作流，并给定输入文本。阻塞直到完成并打印输出。
 
-### Trigger Commands
+### 触发器命令
 
 ```
 openfang trigger list [--agent-id <uuid>]
 ```
-Lists all registered triggers. Optionally filter by agent ID.
+列出所有已注册的触发器。可选择按智能体ID过滤。
 
 ```
 openfang trigger create <agent_id> <pattern_json> [--prompt <template>] [--max-fires <n>]
 ```
-Creates a trigger for the specified agent. The `pattern_json` argument is a JSON string describing the pattern.
+为指定智能体创建触发器。`pattern_json` 参数是描述模式的JSON字符串。
 
-Defaults:
-- `--prompt`: `"Event: {{event}}"`
-- `--max-fires`: `0` (unlimited)
+默认值：
+- `--prompt`：`"Event: {{event}}"`
+- `--max-fires`：`0`（无限制）
 
-Examples:
+示例：
 ```bash
-# Watch all lifecycle events
-openfang trigger create <agent-id> '"lifecycle"' --prompt "Lifecycle: {{event}}"
+# 监控所有生命周期事件
+openfang trigger create <agent-id> '"lifecycle"' --prompt "生命周期事件：{{event}}"
 
-# Watch for a specific agent spawn
+# 监控特定智能体的生成
 openfang trigger create <agent-id> '{"agent_spawned":{"name_pattern":"coder"}}' --max-fires 1
 
-# Watch for content containing "error"
+# 监控包含"error"的内容
 openfang trigger create <agent-id> '{"content_match":{"substring":"error"}}'
 ```
 
 ```
 openfang trigger delete <trigger_id>
 ```
-Deletes a trigger by its UUID.
+通过UUID删除触发器。
 
 ---
 
-## Execution Limits
+## 执行限制
 
-### Run Eviction Cap
+### 运行记录驱逐上限
 
-The workflow engine retains a maximum of **200** workflow runs (`WorkflowEngine::MAX_RETAINED_RUNS`). When this limit is exceeded after creating a new run, the oldest **completed** or **failed** runs are evicted (sorted by `started_at`). Runs in `Pending` or `Running` state are never evicted.
+工作流引擎最多保留**200**条工作流运行记录（`WorkflowEngine::MAX_RETAINED_RUNS`）。创建新运行后超过此限制时，最旧的**已完成**或**失败**运行将被驱逐（按 `started_at` 排序）。状态为 `Pending`（等待中）或 `Running`（运行中）的运行永远不会被驱逐。
 
-### Step Timeouts
+### 步骤超时
 
-Each step has a configurable `timeout_secs` (default: 120 seconds). The timeout is enforced via `tokio::time::timeout` and applies per-attempt -- retry mode gives each attempt a fresh timeout budget. Fan-out steps each get their own independent timeout.
+每个步骤都有可配置的 `timeout_secs`（默认：120秒）。超时通过 `tokio::time::timeout` 强制执行，每次尝试独立计时——重试模式为每次尝试提供全新的超时预算。分发步骤各自独立拥有自己的超时。
 
-### Loop Iteration Cap
+### 循环迭代上限
 
-Loop steps are bounded by `max_iterations` (default: 5 in the API). The engine will never execute more than this many iterations, even if the `until` condition is never met.
+循环步骤受 `max_iterations` 限制（API中默认为5）。即使从未满足 `until` 条件，引擎也不会执行超过此次数的迭代。
 
-### Hourly Token Quota
+### 每小时令牌配额
 
-The `AgentScheduler` (in `openfang-kernel/src/scheduler.rs`) tracks per-agent token usage with a rolling 1-hour window via `UsageTracker`. If an agent exceeds its `ResourceQuota.max_llm_tokens_per_hour`, the scheduler returns `OpenFangError::QuotaExceeded`. The window resets automatically after 3600 seconds. This quota applies to all agent interactions, including those invoked by workflows.
+`AgentScheduler`（位于 `openfang-kernel/src/scheduler.rs`）通过 `UsageTracker` 跟踪每个智能体的令牌使用情况，使用滚动1小时窗口。如果智能体超过其 `ResourceQuota.max_llm_tokens_per_hour`，调度器返回 `OpenFangError::QuotaExceeded`。窗口在3600秒后自动重置。此配额适用于所有智能体交互，包括由工作流调用的交互。
 
 ---
 
-## Workflow Data Flow Diagram
+## 工作流数据流图
 
 ```
-                    input
+                    输入
                       |
                       v
               +---------------+
-              |   Step 1      |  mode: sequential
-              |   agent: A    |
+              |   步骤1       |  模式：顺序
+              |   智能体：A   |
               +-------+-------+
-                      | output -> {{input}} for step 2
-                      |          -> variables["var1"] if output_var set
+                      | 输出 -> 步骤2的 {{input}}
+                      |          -> 如果设置了 output_var，则存入 variables["var1"]
                       v
               +---------------+
-              |   Step 2      |  mode: fan_out
-              |   agent: B    |---+
+              |   步骤2       |  模式：分发
+              |   智能体：B   |---+
               +---------------+   |
-              +---------------+   |  parallel execution
-              |   Step 3      |   |  (all receive same {{input}})
-              |   agent: C    |---+
+              +---------------+   |  并行执行
+              |   步骤3       |   |  （所有步骤接收相同 {{input}}）
+              |   智能体：C   |---+
               +---------------+   |
                       |           |
                       v           v
               +---------------+
-              |   Step 4      |  mode: collect
-              |   (no agent)  |  joins all outputs with "---"
+              |   步骤4       |  模式：收集
+              |  （无智能体） |  用 "---" 连接所有输出
               +-------+-------+
-                      | combined output -> {{input}}
+                      | 合并后的输出 -> {{input}}
                       v
               +---------------+
-              |   Step 5      |  mode: conditional { condition: "issue" }
-              |   agent: D    |  (skipped if {{input}} does not contain "issue")
+              |   步骤5       |  模式：条件 { condition: "issue" }
+              |   智能体：D   |  （如果 {{input}} 不包含 "issue" 则跳过）
               +-------+-------+
                       |
                       v
               +---------------+
-              |   Step 6      |  mode: loop { max_iterations: 3, until: "DONE" }
-              |   agent: E    |  repeats, feeding output back as {{input}}
+              |   步骤6       |  模式：循环 { max_iterations: 3, until: "DONE" }
+              |   智能体：E   |  重复，将输出反馈为 {{input}}
               +-------+-------+
                       |
                       v
-                 final output
+                 最终输出
 ```
 
 ---
 
-## Internal Architecture Notes
+## 内部架构说明
 
-- The `WorkflowEngine` is decoupled from `OpenFangKernel`. The `execute_run` method takes two closures: `agent_resolver` (resolves `StepAgent` to `AgentId` + name) and `send_message` (sends a prompt to an agent and returns output + token counts). This design makes the engine testable without a live kernel.
-- All state is held in `Arc<RwLock<HashMap>>`, allowing concurrent read access and serialized writes.
-- The `TriggerEngine` uses `DashMap` for lock-free concurrent access, with an `agent_triggers` index for efficient per-agent trigger lookups.
-- Fan-out parallelism uses `futures::future::join_all` -- all fan-out steps in a consecutive group are launched simultaneously.
-- The trigger `evaluate` method uses `iter_mut()` on the `DashMap` to atomically increment fire counts while checking patterns, preventing race conditions.
+- `WorkflowEngine` 与 `OpenFangKernel` 解耦。`execute_run` 方法接受两个闭包：`agent_resolver`（将 `StepAgent` 解析为 `AgentId` 和名称）和 `send_message`（向智能体发送提示并返回输出和令牌计数）。这种设计使引擎可以在没有实时内核的情况下进行测试。
+- 所有状态保存在 `Arc<RwLock<HashMap>>` 中，允许并发读取和串行写入。
+- `TriggerEngine` 使用 `DashMap` 实现无锁并发访问，并带有 `agent_triggers` 索引，用于高效的按智能体触发器查找。
+- 分发并行性使用 `futures::future::join_all`——连续组中的所有分发步骤同时启动。
+- 触发器的 `evaluate` 方法在检查模式时对 `DashMap` 使用 `iter_mut()` 原子地递增触发次数，防止竞态条件。

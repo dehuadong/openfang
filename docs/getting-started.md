@@ -1,58 +1,58 @@
-# Getting Started with OpenFang
+# OpenFang 快速入门
 
-This guide walks you through installing OpenFang, configuring your first LLM provider, spawning an agent, and chatting with it.
+本指南将引导您完成OpenFang的安装、配置您的第一个LLM提供商、生成一个智能体并与之对话。
 
-## Table of Contents
+## 目录
 
-- [Installation](#installation)
-- [Configuration](#configuration)
-- [Spawn Your First Agent](#spawn-your-first-agent)
-- [Chat with an Agent](#chat-with-an-agent)
-- [Start the Daemon](#start-the-daemon)
-- [Using the WebChat UI](#using-the-webchat-ui)
-- [Next Steps](#next-steps)
+- [安装](#安装)
+- [配置](#配置)
+- [生成您的第一个智能体](#生成您的第一个智能体)
+- [与智能体对话](#与智能体对话)
+- [启动守护进程](#启动守护进程)
+- [使用WebChat界面](#使用webchat界面)
+- [后续步骤](#后续步骤)
 
 ---
 
-## Installation
+## 安装
 
-### Option 1: Desktop App (Windows / macOS / Linux)
+### 方式一：桌面应用 (Windows / macOS / Linux)
 
-Download the installer for your platform from the [latest release](https://github.com/RightNow-AI/openfang/releases/latest):
+从[最新发布页](https://github.com/RightNow-AI/openfang/releases/latest)下载适用于您平台的安装程序：
 
-| Platform | File |
+| 平台 | 文件 |
 |---|---|
-| Windows | `.msi` installer |
-| macOS | `.dmg` disk image |
-| Linux | `.AppImage` or `.deb` |
+| Windows | `.msi` 安装包 |
+| macOS | `.dmg` 磁盘映像文件 |
+| Linux | `.AppImage` 或 `.deb` 包 |
 
-The desktop app includes the full OpenFang system with a native window, system tray, auto-updates, and OS notifications. Updates are installed automatically in the background.
+桌面应用包含完整的OpenFang系统，具有原生窗口、系统托盘、自动更新和操作系统通知功能。更新会在后台自动安装。
 
-### Option 2: Shell Installer (Linux / macOS)
+### 方式二：Shell安装脚本 (Linux / macOS)
 
 ```bash
 curl -sSf https://openfang.sh | sh
 ```
 
-This downloads the latest CLI binary and installs it to `~/.openfang/bin/`.
+该命令会下载最新的CLI二进制文件并将其安装到 `~/.openfang/bin/` 目录下。
 
-### Option 3: PowerShell Installer (Windows)
+### 方式三：PowerShell安装脚本 (Windows)
 
 ```powershell
 irm https://openfang.sh/install.ps1 | iex
 ```
 
-Downloads the latest CLI binary, verifies its SHA256 checksum, and adds it to your user PATH.
+该命令会下载最新的CLI二进制文件，验证其SHA256校验和，并将其添加到您的用户PATH环境变量中。
 
-### Option 4: Cargo Install (Any Platform)
+### 方式四：Cargo安装 (所有平台)
 
-Requires Rust 1.75+:
+需要 Rust 1.75 或更高版本：
 
 ```bash
 cargo install --git https://github.com/RightNow-AI/openfang openfang-cli
 ```
 
-Or build from source:
+或者从源代码构建：
 
 ```bash
 git clone https://github.com/RightNow-AI/openfang.git
@@ -60,7 +60,7 @@ cd openfang
 cargo install --path crates/openfang-cli
 ```
 
-### Option 5: Docker
+### 方式五：Docker
 
 ```bash
 docker pull ghcr.io/RightNow-AI/openfang:latest
@@ -73,16 +73,16 @@ docker run -d \
   ghcr.io/RightNow-AI/openfang:latest
 ```
 
-Or use Docker Compose:
+或者使用 Docker Compose：
 
 ```bash
 git clone https://github.com/RightNow-AI/openfang.git
 cd openfang
-# Set your API keys in environment or .env file
+# 在环境变量或 .env 文件中设置您的 API 密钥
 docker compose up -d
 ```
 
-### Verify Installation
+### 验证安装
 
 ```bash
 openfang --version
@@ -90,95 +90,95 @@ openfang --version
 
 ---
 
-## Configuration
+## 配置
 
-### Initialize
+### 初始化
 
-Run the init command to create the `~/.openfang/` directory and a default config file:
+运行初始化命令以创建 `~/.openfang/` 目录和一个默认配置文件：
 
 ```bash
 openfang init
 ```
 
-This creates:
+这将创建以下目录结构：
 
 ```
 ~/.openfang/
-  config.toml    # Main configuration
-  data/          # Database and runtime data
-  agents/        # Agent manifests (optional)
+  config.toml    # 主配置文件
+  data/          # 数据库和运行时数据
+  agents/        # 智能体配置文件（可选）
 ```
 
-### Set Up an API Key
+### 设置 API 密钥
 
-OpenFang needs at least one LLM provider API key. Set it as an environment variable:
+OpenFang 至少需要一个 LLM 提供商的 API 密钥。将其设置为环境变量：
 
 ```bash
 # Anthropic (Claude)
 export ANTHROPIC_API_KEY=sk-ant-...
 
-# Or OpenAI
+# 或者 OpenAI
 export OPENAI_API_KEY=sk-...
 
-# Or Groq (free tier available)
+# 或者 Groq（有免费套餐可用）
 export GROQ_API_KEY=gsk_...
 ```
 
-Add the export to your shell profile (`~/.bashrc`, `~/.zshrc`, etc.) to persist it.
+将该导出命令添加到您的 shell 配置文件（`~/.bashrc`， `~/.zshrc` 等）中以使其永久生效。
 
-### Edit the Config
+### 编辑配置文件
 
-The default config uses Anthropic. To change the provider, edit `~/.openfang/config.toml`:
+默认配置使用 Anthropic。要更改提供商，请编辑 `~/.openfang/config.toml` 文件：
 
 ```toml
 [default_model]
-provider = "groq"                      # anthropic, openai, groq, ollama, etc.
-model = "llama-3.3-70b-versatile"      # Model identifier for the provider
-api_key_env = "GROQ_API_KEY"           # Env var holding the API key
+provider = "groq"                      # anthropic, openai, groq, ollama 等
+model = "llama-3.3-70b-versatile"      # 对应提供商的模型标识符
+api_key_env = "GROQ_API_KEY"           # 存放 API 密钥的环境变量
 
 [memory]
-decay_rate = 0.05                      # Memory confidence decay rate
+decay_rate = 0.05                      # 记忆置信度衰减率
 
 [network]
-listen_addr = "127.0.0.1:4200"        # OFP listen address
+listen_addr = "127.0.0.1:4200"        # OFP 监听地址
 ```
 
-### Verify Your Setup
+### 验证您的配置
 
 ```bash
 openfang doctor
 ```
 
-This checks that your config exists, API keys are set, and the toolchain is available.
+该命令会检查您的配置文件是否存在、API 密钥是否已设置以及工具链是否可用。
 
 ---
 
-## Spawn Your First Agent
+## 生成您的第一个智能体
 
-### Using a Built-in Template
+### 使用内置模板
 
-OpenFang ships with 30 agent templates. Spawn the hello-world agent:
+OpenFang 提供了 30 个智能体模板。生成一个 hello-world 智能体：
 
 ```bash
 openfang agent spawn agents/hello-world/agent.toml
 ```
 
-Output:
+输出结果：
 
 ```
-Agent spawned successfully!
+智能体生成成功！
   ID:   a1b2c3d4-e5f6-...
-  Name: hello-world
+  名称: hello-world
 ```
 
-### Using a Custom Manifest
+### 使用自定义配置文件
 
-Create your own `my-agent.toml`:
+创建您自己的 `my-agent.toml` 文件：
 
 ```toml
 name = "my-assistant"
 version = "0.1.0"
-description = "A helpful assistant"
+description = "一个乐于助人的助手"
 author = "you"
 module = "builtin:chat"
 
@@ -192,67 +192,67 @@ memory_read = ["*"]
 memory_write = ["self.*"]
 ```
 
-Then spawn it:
+然后生成该智能体：
 
 ```bash
 openfang agent spawn my-agent.toml
 ```
 
-### List Running Agents
+### 列出运行中的智能体
 
 ```bash
 openfang agent list
 ```
 
-Output:
+输出结果：
 
 ```
-ID                                     NAME             STATE      PROVIDER     MODEL
+ID                                     名称            状态       提供商      模型
 -----------------------------------------------------------------------------------------------
-a1b2c3d4-e5f6-...                     hello-world      Running    groq         llama-3.3-70b-versatile
+a1b2c3d4-e5f6-...                      hello-world      运行中     groq        llama-3.3-70b-versatile
 ```
 
 ---
 
-## Chat with an Agent
+## 与智能体对话
 
-Start an interactive chat session using the agent ID:
+使用智能体 ID 启动一个交互式对话会话：
 
 ```bash
 openfang agent chat a1b2c3d4-e5f6-...
 ```
 
-Or use the quick chat command (picks the first available agent):
+或者使用快速对话命令（选择第一个可用的智能体）：
 
 ```bash
 openfang chat
 ```
 
-Or specify an agent by name:
+或者按名称指定智能体：
 
 ```bash
 openfang chat hello-world
 ```
 
-Example session:
+示例会话：
 
 ```
-Chat session started (daemon mode). Type 'exit' or Ctrl+C to quit.
+对话会话已启动（守护进程模式）。输入 'exit' 或按 Ctrl+C 退出。
 
-you> Hello! What can you do?
+你> 你好！你能做什么？
 
-agent> I'm the hello-world agent running on OpenFang. I can:
-- Read files from the filesystem
-- List directory contents
-- Fetch web pages
+智能体> 我是运行在 OpenFang 上的 hello-world 智能体。我可以：
+- 读取文件系统中的文件
+- 列出目录内容
+- 获取网页内容
 
-Try asking me to read a file or look up something on the web!
+您可以让我读取一个文件或在网上查找信息！
 
-  [tokens: 142 in / 87 out | iterations: 1]
+  [tokens: 142 in / 87 out | 迭代次数: 1]
 
-you> List the files in the current directory
+你> 列出当前目录下的文件
 
-agent> Here are the files in the current directory:
+智能体> 以下是当前目录下的文件：
 - Cargo.toml
 - Cargo.lock
 - README.md
@@ -261,43 +261,43 @@ agent> Here are the files in the current directory:
 - docs/
 ...
 
-you> exit
-Chat session ended.
+你> exit
+对话会话已结束。
 ```
 
 ---
 
-## Start the Daemon
+## 启动守护进程
 
-For persistent agents, multi-user access, and the WebChat UI, start the daemon:
+为了获得持久化的智能体、多用户访问以及 WebChat 界面，需要启动守护进程：
 
 ```bash
 openfang start
 ```
 
-Output:
+输出结果：
 
 ```
-Starting OpenFang daemon...
-OpenFang daemon running on http://127.0.0.1:4200
-Press Ctrl+C to stop.
+正在启动 OpenFang 守护进程...
+OpenFang 守护进程运行在 http://127.0.0.1:4200
+按 Ctrl+C 停止。
 ```
 
-The daemon provides:
-- **REST API** at `http://127.0.0.1:4200/api/`
-- **WebSocket** endpoint at `ws://127.0.0.1:4200/api/agents/{id}/ws`
-- **WebChat UI** at `http://127.0.0.1:4200/`
-- **OFP networking** on port 4200
+守护进程提供以下功能：
+- **REST API** 地址 `http://127.0.0.1:4200/api/`
+- **WebSocket** 端点地址 `ws://127.0.0.1:4200/api/agents/{id}/ws`
+- **WebChat 界面** 地址 `http://127.0.0.1:4200/`
+- **OFP 网络** 在 4200 端口
 
-### Check Status
+### 检查状态
 
 ```bash
 openfang status
 ```
 
-### Stop the Daemon
+### 停止守护进程
 
-Press `Ctrl+C` in the terminal running the daemon, or:
+在运行守护进程的终端中按 `Ctrl+C`，或者执行：
 
 ```bash
 curl -X POST http://127.0.0.1:4200/api/shutdown
@@ -305,72 +305,72 @@ curl -X POST http://127.0.0.1:4200/api/shutdown
 
 ---
 
-## Using the WebChat UI
+## 使用 WebChat 界面
 
-With the daemon running, open your browser to:
+在守护进程运行的情况下，打开浏览器访问：
 
 ```
 http://127.0.0.1:4200/
 ```
 
-The embedded WebChat UI allows you to:
-- View all running agents
-- Chat with any agent in real-time (via WebSocket)
-- See streaming responses as they are generated
-- View token usage per message
+内置的 WebChat 界面允许您：
+- 查看所有运行中的智能体
+- 实时与任何智能体对话（通过 WebSocket）
+- 查看流式响应的生成过程
+- 查看每条消息的令牌使用量
 
 ---
 
-## Next Steps
+## 后续步骤
 
-Now that you have OpenFang running:
+现在您已经成功运行了 OpenFang，可以：
 
-- **Explore agent templates**: Browse the `agents/` directory for 30 pre-built agents (coder, researcher, writer, ops, analyst, security-auditor, and more).
-- **Create custom agents**: Write your own `agent.toml` manifests. See the [Architecture guide](architecture) for details on capabilities and scheduling.
-- **Set up channels**: Connect any of 40 messaging platforms (Telegram, Discord, Slack, WhatsApp, LINE, Mastodon, and 34 more). See [Channel Adapters](channel-adapters).
-- **Use bundled skills**: 60 expert knowledge skills are pre-installed (GitHub, Docker, Kubernetes, security audit, prompt engineering, etc.). See [Skill Development](skill-development).
-- **Build custom skills**: Extend agents with Python, WASM, or prompt-only skills. See [Skill Development](skill-development).
-- **Use the API**: 76 REST/WS/SSE endpoints, including an OpenAI-compatible `/v1/chat/completions`. See [API Reference](api-reference).
-- **Switch LLM providers**: 20 providers supported (Anthropic, OpenAI, Gemini, Groq, DeepSeek, xAI, Ollama, and more). Per-agent model overrides.
-- **Set up workflows**: Chain multiple agents together. Use `openfang workflow create` with a TOML workflow definition.
-- **Use MCP**: Connect to external tools via Model Context Protocol. Configure in `config.toml` under `[[mcp_servers]]`.
-- **Migrate from OpenClaw**: Run `openfang migrate --from openclaw`. See [MIGRATION.md](../MIGRATION.md).
-- **Desktop app**: Run `cargo tauri dev` for a native desktop experience with system tray.
-- **Run diagnostics**: `openfang doctor` checks your entire setup.
+- **探索智能体模板**：浏览 `agents/` 目录下的 30 个预构建智能体（程序员、研究员、作家、运维、分析师、安全审计员等）。
+- **创建自定义智能体**：编写您自己的 `agent.toml` 配置文件。有关能力和调度策略的详细信息，请参阅[架构指南](architecture)。
+- **设置渠道**：连接多达 40 个消息平台（Telegram、Discord、Slack、WhatsApp、LINE、Mastodon 等）。请参阅[渠道适配器](channel-adapters)。
+- **使用预置技能**：系统预装了 60 个专家知识技能（GitHub、Docker、Kubernetes、安全审计、提示词工程等）。请参阅[技能开发](skill-development)。
+- **构建自定义技能**：使用 Python、WASM 或仅提示词技能来扩展智能体功能。请参阅[技能开发](skill-development)。
+- **使用 API**：提供了 76 个 REST/WS/SSE 端点，包括与 OpenAI 兼容的 `/v1/chat/completions` 接口。请参阅[API 参考](api-reference)。
+- **切换 LLM 提供商**：支持 20 个提供商（Anthropic、OpenAI、Gemini、Groq、DeepSeek、xAI、Ollama 等）。可为每个智能体单独设置模型。
+- **设置工作流**：将多个智能体串联起来。使用 `openfang workflow create` 命令并提供一个 TOML 格式的工作流定义文件。
+- **使用 MCP**：通过模型上下文协议连接到外部工具。在 `config.toml` 的 `[[mcp_servers]]` 部分进行配置。
+- **从 OpenClaw 迁移**：运行 `openfang migrate --from openclaw` 命令。详见 [MIGRATION.md](../MIGRATION.md)。
+- **桌面应用**：运行 `cargo tauri dev` 获取带有系统托盘的原生桌面体验。
+- **运行诊断**：`openfang doctor` 命令会检查您的整个设置。
 
-### Useful Commands Reference
+### 常用命令参考
 
 ```bash
-openfang init                          # Initialize ~/.openfang/
-openfang start                         # Start the daemon
-openfang status                        # Check daemon status
-openfang doctor                        # Run diagnostic checks
+openfang init                          # 初始化 ~/.openfang/ 目录
+openfang start                         # 启动守护进程
+openfang status                        # 检查守护进程状态
+openfang doctor                        # 运行诊断检查
 
-openfang agent spawn <manifest.toml>   # Spawn an agent
-openfang agent list                    # List all agents
-openfang agent chat <id>               # Chat with an agent
-openfang agent kill <id>               # Kill an agent
+openfang agent spawn <manifest.toml>   # 生成一个智能体
+openfang agent list                    # 列出所有智能体
+openfang agent chat <id>                # 与智能体对话
+openfang agent kill <id>                 # 终止一个智能体
 
-openfang workflow list                 # List workflows
-openfang workflow create <file.json>   # Create a workflow
-openfang workflow run <id> <input>     # Run a workflow
+openfang workflow list                 # 列出工作流
+openfang workflow create <file.json>   # 创建工作流
+openfang workflow run <id> <input>     # 运行工作流
 
-openfang trigger list                  # List event triggers
-openfang trigger create <args>         # Create a trigger
-openfang trigger delete <id>           # Delete a trigger
+openfang trigger list                  # 列出事件触发器
+openfang trigger create <args>         # 创建触发器
+openfang trigger delete <id>           # 删除触发器
 
-openfang skill install <source>        # Install a skill
-openfang skill list                    # List installed skills
-openfang skill search <query>          # Search FangHub
-openfang skill create                  # Scaffold a new skill
+openfang skill install <source>        # 安装技能
+openfang skill list                    # 列出已安装技能
+openfang skill search <query>          # 在 FangHub 中搜索
+openfang skill create                  # 创建新技能的脚手架
 
-openfang channel list                  # List channel status
-openfang channel setup <channel>       # Interactive setup wizard
+openfang channel list                  # 列出渠道状态
+openfang channel setup <channel>       # 交互式设置向导
 
-openfang config show                   # Show current config
-openfang config edit                   # Open config in editor
+openfang config show                   # 显示当前配置
+openfang config edit                   # 在编辑器中打开配置
 
-openfang chat [agent]                  # Quick chat (alias)
-openfang migrate --from openclaw       # Migrate from OpenClaw
-openfang mcp                           # Start MCP server (stdio)
+openfang chat [agent]                  # 快速对话（别名）
+openfang migrate --from openclaw       # 从 OpenClaw 迁移
+openfang mcp                           # 启动 MCP 服务器（stdio）
 ```

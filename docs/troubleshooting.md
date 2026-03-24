@@ -1,77 +1,77 @@
-# Troubleshooting & FAQ
+# 故障排除与常见问题解答
 
-Common issues, diagnostics, and answers to frequently asked questions about OpenFang.
+关于OpenFang的常见问题、诊断方法和常见疑问解答。
 
-## Table of Contents
+## 目录
 
-- [Quick Diagnostics](#quick-diagnostics)
-- [Installation Issues](#installation-issues)
-- [Configuration Issues](#configuration-issues)
-- [LLM Provider Issues](#llm-provider-issues)
-- [Channel Issues](#channel-issues)
-- [Agent Issues](#agent-issues)
-- [API Issues](#api-issues)
-- [Desktop App Issues](#desktop-app-issues)
-- [Performance](#performance)
-- [FAQ](#faq)
+- [快速诊断](#快速诊断)
+- [安装问题](#安装问题)
+- [配置问题](#配置问题)
+- [大语言模型提供商问题](#大语言模型提供商问题)
+- [渠道问题](#渠道问题)
+- [智能体问题](#智能体问题)
+- [API问题](#api问题)
+- [桌面应用问题](#桌面应用问题)
+- [性能问题](#性能问题)
+- [常见问题解答](#常见问题解答)
 
 ---
 
-## Quick Diagnostics
+## 快速诊断
 
-Run the built-in diagnostic tool:
+运行内置诊断工具：
 
 ```bash
 openfang doctor
 ```
 
-This checks:
-- Configuration file exists and is valid TOML
-- API keys are set in environment
-- Database is accessible
-- Daemon status (running or not)
-- Port availability
-- Tool dependencies (Python, signal-cli, etc.)
+该工具将检查：
+- 配置文件是否存在且为有效的TOML格式
+- 环境变量中是否设置了API密钥
+- 数据库是否可访问
+- 守护进程状态（运行中或已停止）
+- 端口可用性
+- 工具依赖项（Python、signal-cli等）
 
-### Check Daemon Status
+### 检查守护进程状态
 
 ```bash
 openfang status
 ```
 
-### Check Health via API
+### 通过API检查健康状态
 
 ```bash
 curl http://127.0.0.1:4200/api/health
-curl http://127.0.0.1:4200/api/health/detail  # Requires auth
+curl http://127.0.0.1:4200/api/health/detail  # 需要认证
 ```
 
-### View Logs
+### 查看日志
 
-OpenFang uses `tracing` for structured logging. Set the log level via environment:
+OpenFang使用`tracing`进行结构化日志记录。通过环境变量设置日志级别：
 
 ```bash
-RUST_LOG=info openfang start          # Default
-RUST_LOG=debug openfang start         # Verbose
-RUST_LOG=openfang=debug openfang start  # Only OpenFang debug, deps at info
+RUST_LOG=info openfang start          # 默认级别
+RUST_LOG=debug openfang start         # 详细级别
+RUST_LOG=openfang=debug openfang start  # 仅OpenFang调试信息，依赖项为info级别
 ```
 
 ---
 
-## Installation Issues
+## 安装问题
 
-### `cargo install` fails with compilation errors
+### `cargo install`因编译错误而失败
 
-**Cause**: Rust toolchain too old or missing system dependencies.
+**原因**：Rust工具链版本过旧或缺少系统依赖项。
 
-**Fix**:
+**解决方法**：
 ```bash
 rustup update stable
 rustup default stable
-rustc --version  # Need 1.75+
+rustc --version  # 需要1.75或更高版本
 ```
 
-On Linux, you may also need:
+在Linux系统上，可能还需要安装：
 ```bash
 # Debian/Ubuntu
 sudo apt install pkg-config libssl-dev libsqlite3-dev
@@ -80,372 +80,372 @@ sudo apt install pkg-config libssl-dev libsqlite3-dev
 sudo dnf install openssl-devel sqlite-devel
 ```
 
-### `openfang` command not found after install
+### 安装后找不到`openfang`命令
 
-**Fix**: Ensure `~/.cargo/bin` is in your PATH:
+**解决方法**：确保`~/.cargo/bin`已添加到PATH环境变量中：
 ```bash
 export PATH="$HOME/.cargo/bin:$PATH"
-# Add to ~/.bashrc or ~/.zshrc to persist
+# 添加到~/.bashrc或~/.zshshrc以永久生效
 ```
 
-### Docker container won't start
+### Docker容器无法启动
 
-**Common causes**:
-- No API key provided: `docker run -e GROQ_API_KEY=... ghcr.io/RightNow-AI/openfang`
-- Port already in use: change the port mapping `-p 3001:4200`
-- Permission denied on volume mount: check directory permissions
+**常见原因**：
+- 未提供API密钥：`docker run -e GROQ_API_KEY=... ghcr.io/RightNow-AI/openfang`
+- 端口已被占用：更改端口映射 `-p 3001:4200`
+- 卷挂载权限被拒绝：检查目录权限
 
 ---
 
-## Configuration Issues
+## 配置问题
 
-### "Config file not found"
+### "找不到配置文件"
 
-**Fix**: Run `openfang init` to create the default config:
+**解决方法**：运行`openfang init`创建默认配置：
 ```bash
 openfang init
 ```
 
-This creates `~/.openfang/config.toml` with sensible defaults.
+该命令将在`~/.openfang/config.toml`创建包含合理默认值的配置文件。
 
-### "Missing API key" warnings on start
+### 启动时出现"缺少API密钥"警告
 
-**Cause**: No LLM provider API key found in environment.
+**原因**：环境中未找到大语言模型提供商的API密钥。
 
-**Fix**: Set at least one provider key:
+**解决方法**：至少设置一个提供商的密钥：
 ```bash
-export GROQ_API_KEY="gsk_..."     # Groq (free tier available)
-# OR
+export GROQ_API_KEY="gsk_..."     # Groq（提供免费套餐）
+# 或
 export ANTHROPIC_API_KEY="sk-ant-..."
-# OR
+# 或
 export OPENAI_API_KEY="sk-..."
 ```
 
-Add to your shell profile to persist across sessions.
+添加到shell配置文件中以跨会话永久生效。
 
-### Config validation errors
+### 配置验证错误
 
-Run validation manually:
+手动运行验证：
 ```bash
 openfang config show
 ```
 
-Common issues:
-- Malformed TOML syntax (use a TOML validator)
-- Invalid port numbers (must be 1-65535)
-- Missing required fields in channel configs
+常见问题：
+- TOML语法格式错误（使用TOML验证器检查）
+- 端口号无效（必须在1-65535之间）
+- 渠道配置中缺少必填字段
 
-### "Port already in use"
+### "端口已被占用"
 
-**Fix**: Change the port in config or kill the existing process:
+**解决方法**：在配置中更改端口或终止占用端口的进程：
 ```bash
-# Change API port
-# In config.toml:
+# 更改API端口
+# 在config.toml中：
 # [api]
 # listen_addr = "127.0.0.1:3001"
 
-# Or find and kill the process using the port
-# Linux/macOS:
+# 或查找并终止占用端口的进程
+# Linux/macOS：
 lsof -i :4200
-# Windows:
+# Windows：
 netstat -aon | findstr :4200
 ```
 
 ---
 
-## LLM Provider Issues
+## 大语言模型提供商问题
 
-### "Authentication failed" / 401 errors
+### "认证失败" / 401错误
 
-**Causes**:
-- API key not set or incorrect
-- API key expired or revoked
-- Wrong env var name
+**原因**：
+- 未设置API密钥或密钥错误
+- API密钥已过期或被撤销
+- 使用了错误的环境变量名称
 
-**Fix**: Verify your key:
+**解决方法**：验证您的密钥：
 ```bash
-# Check if the env var is set
+# 检查环境变量是否已设置
 echo $GROQ_API_KEY
 
-# Test the provider
+# 测试提供商连接
 curl http://127.0.0.1:4200/api/providers/groq/test -X POST
 ```
 
-### "Rate limited" / 429 errors
+### "达到速率限制" / 429错误
 
-**Cause**: Too many requests to the LLM provider.
+**原因**：向大语言模型提供商发送了过多请求。
 
-**Fix**:
-- The driver automatically retries with exponential backoff
-- Reduce `max_llm_tokens_per_hour` in agent capabilities
-- Switch to a provider with higher rate limits
-- Use multiple providers with model routing
+**解决方法**：
+- 驱动程序会自动使用指数退避策略重试
+- 在智能体能力中减少`max_llm_tokens_per_hour`（每小时最大令牌数）
+- 切换到速率限制更高的提供商
+- 使用模型路由功能配合多个提供商
 
-### Slow responses
+### 响应缓慢
 
-**Possible causes**:
-- Provider API latency (try Groq for fast inference)
-- Large context window (use `/compact` to shrink session)
-- Complex tool chains (check iteration count in response)
+**可能原因**：
+- 提供商API延迟（可尝试使用Groq获取快速推理）
+- 上下文窗口过大（使用`/compact`命令压缩会话）
+- 工具链过于复杂（检查响应中的迭代次数）
 
-**Fix**: Use per-agent model overrides to use faster models for simple agents:
+**解决方法**：为简单智能体使用按智能体模型覆盖功能，以使用更快的模型：
 ```toml
 [model]
 provider = "groq"
-model = "llama-3.1-8b-instant"  # Fast, small model
+model = "llama-3.1-8b-instant"  # 快速、小型模型
 ```
 
-### "Model not found"
+### "找不到模型"
 
-**Fix**: Check available models:
+**解决方法**：查看可用的模型列表：
 ```bash
 curl http://127.0.0.1:4200/api/models
 ```
 
-Or use an alias:
+或使用模型别名：
 ```toml
 [model]
-model = "llama"  # Alias for llama-3.3-70b-versatile
+model = "llama"  # llama-3.3-70b-versatile的别名
 ```
 
-See the full alias list:
+查看完整的别名列表：
 ```bash
 curl http://127.0.0.1:4200/api/models/aliases
 ```
 
-### Ollama / local models not connecting
+### Ollama/本地模型无法连接
 
-**Fix**: Ensure the local server is running:
+**解决方法**：确保本地服务器正在运行：
 ```bash
 # Ollama
-ollama serve  # Default: http://localhost:11434
+ollama serve  # 默认地址：http://localhost:11434
 
 # vLLM
 python -m vllm.entrypoints.openai.api_server --model ...
 
 # LM Studio
-# Start from the LM Studio UI, enable API server
+# 从LM Studio界面启动，启用API服务器
 ```
 
 ---
 
-## Channel Issues
+## 渠道问题
 
-### Telegram bot not responding
+### Telegram机器人无响应
 
-**Checklist**:
-1. Bot token is correct: `echo $TELEGRAM_BOT_TOKEN`
-2. Bot has been started (send `/start` in Telegram)
-3. If `allowed_users` is set, your Telegram user ID is in the list
-4. Check logs for "Telegram adapter" messages
+**检查清单**：
+1. 机器人令牌是否正确：`echo $TELEGRAM_BOT_TOKEN`
+2. 机器人已启动（在Telegram中发送`/start`命令）
+3. 如果设置了`allowed_users`，您的Telegram用户ID是否在列表中
+4. 检查日志中是否有"Telegram适配器"相关消息
 
-### Discord bot offline
+### Discord机器人离线
 
-**Checklist**:
-1. Bot token is correct
-2. **Message Content Intent** is enabled in Discord Developer Portal
-3. Bot has been invited to the server with correct permissions
-4. Check Gateway connection in logs
+**检查清单**：
+1. 机器人令牌是否正确
+2. 在Discord开发者门户中已启用**消息内容意图**
+3. 机器人已被邀请到服务器并具有正确的权限
+4. 检查日志中的网关连接状态
 
-### Slack bot not receiving messages
+### Slack机器人无法接收消息
 
-**Checklist**:
-1. Both `SLACK_BOT_TOKEN` (xoxb-) and `SLACK_APP_TOKEN` (xapp-) are set
-2. Socket Mode is enabled in the Slack app settings
-3. Bot has been added to the channels it should monitor
-4. Required scopes: `chat:write`, `app_mentions:read`, `im:history`, `im:read`, `im:write`
+**检查清单**：
+1. 已同时设置`SLACK_BOT_TOKEN`（xoxb-格式）和`SLACK_APP_TOKEN`（xapp-格式）
+2. 在Slack应用设置中已启用Socket模式
+3. 机器人已添加到需要监控的频道
+4. 所需权限范围：`chat:write`、`app_mentions:read`、`im:history`、`im:read`、`im:write`
 
-### Webhook-based channels (WhatsApp, LINE, Viber, etc.)
+### 基于Webhook的渠道（WhatsApp、LINE、Viber等）
 
-**Checklist**:
-1. Your server is publicly accessible (or use a tunnel like ngrok)
-2. Webhook URL is correctly configured in the platform dashboard
-3. Webhook port is open and not blocked by firewall
-4. Verify token matches between config and platform dashboard
+**检查清单**：
+1. 服务器可公开访问（或使用ngrok等隧道工具）
+2. 在平台管理后台正确配置了Webhook URL
+3. Webhook端口已开放且未被防火墙阻止
+4. 验证配置中的令牌与平台管理后台的令牌是否匹配
 
-### "Channel adapter failed to start"
+### "渠道适配器启动失败"
 
-**Common causes**:
-- Missing or invalid token
-- Port already in use (for webhook-based channels)
-- Network connectivity issues
+**常见原因**：
+- 缺少或无效的令牌
+- 端口已被占用（针对基于Webhook的渠道）
+- 网络连接问题
 
-Check logs for the specific error:
+查看日志以获取具体错误信息：
 ```bash
 RUST_LOG=openfang_channels=debug openfang start
 ```
 
 ---
 
-## Agent Issues
+## 智能体问题
 
-### Agent stuck in a loop
+### 智能体陷入循环
 
-**Cause**: The agent is repeatedly calling the same tool with the same parameters.
+**原因**：智能体反复调用相同的工具并使用相同的参数。
 
-**Automatic protection**: OpenFang has a built-in loop guard:
-- **Warn** at 3 identical tool calls
-- **Block** at 5 identical tool calls
-- **Circuit breaker** at 30 total blocked calls (stops the agent)
+**自动保护机制**：OpenFang内置了循环防护功能：
+- **警告**：连续3次相同的工具调用
+- **阻止**：连续5次相同的工具调用
+- **熔断**：累计30次被阻止的调用（将停止该智能体）
 
-**Manual fix**: Cancel the agent's current run:
+**手动解决**：取消智能体的当前运行：
 ```bash
 curl -X POST http://127.0.0.1:4200/api/agents/{id}/stop
 ```
 
-Or via chat command: `/stop`
+或通过聊天命令：`/stop`
 
-### Agent running out of context
+### 智能体上下文不足
 
-**Cause**: Conversation history is too long for the model's context window.
+**原因**：对话历史过长，超出了模型的上下文窗口限制。
 
-**Fix**: Compact the session:
+**解决方法**：压缩会话：
 ```bash
 curl -X POST http://127.0.0.1:4200/api/agents/{id}/session/compact
 ```
 
-Or via chat command: `/compact`
+或通过聊天命令：`/compact`
 
-Auto-compaction is enabled by default when the session reaches the threshold (configurable in `[compaction]`).
+当会话达到阈值时，默认会启用自动压缩功能（可在`[compaction]`配置中调整）。
 
-### Agent not using tools
+### 智能体未使用工具
 
-**Cause**: Tools not granted in the agent's capabilities.
+**原因**：智能体的能力配置中未授予工具使用权限。
 
-**Fix**: Check the agent's manifest:
+**解决方法**：检查智能体的清单文件：
 ```toml
 [capabilities]
-tools = ["file_read", "web_fetch", "shell_exec"]  # Must list each tool
-# OR
-# tools = ["*"]  # Grant all tools (use with caution)
+tools = ["file_read", "web_fetch", "shell_exec"]  # 必须列出每个工具
+# 或
+# tools = ["*"]  # 授予所有工具权限（请谨慎使用）
 ```
 
-### "Permission denied" errors in agent responses
+### 智能体响应中出现"权限被拒绝"错误
 
-**Cause**: The agent is trying to use a tool or access a resource not in its capabilities.
+**原因**：智能体尝试使用其能力范围之外的工具或访问其能力范围之外的资源。
 
-**Fix**: Add the required capability to the agent manifest. Common ones:
-- `tools = [...]` for tool access
-- `network = ["*"]` for network access
-- `memory_write = ["self.*"]` for memory writes
-- `shell = ["*"]` for shell commands (use with caution)
+**解决方法**：在智能体清单中添加所需的能力。常见能力包括：
+- `tools = [...]`：工具访问权限
+- `network = ["*"]`：网络访问权限
+- `memory_write = ["self.*"]`：内存写入权限
+- `shell = ["*"]`：Shell命令执行权限（请谨慎使用）
 
-### Agent spawning fails
+### 智能体生成失败
 
-**Check**:
-1. TOML manifest is valid: `openfang agent spawn --dry-run manifest.toml`
-2. LLM provider is configured and has a valid key
-3. Model specified in manifest exists in the catalog
+**检查项**：
+1. TOML清单文件是否有效：`openfang agent spawn --dry-run manifest.toml`
+2. 大语言模型提供商是否已配置且密钥有效
+3. 清单中指定的模型是否存在于模型目录中
 
 ---
 
-## API Issues
+## API问题
 
-### 401 Unauthorized
+### 401未授权
 
-**Cause**: API key required but not provided.
+**原因**：需要API密钥但未提供。
 
-**Fix**: Include the Bearer token:
+**解决方法**：在请求中包含Bearer令牌：
 ```bash
 curl -H "Authorization: Bearer your-api-key" http://127.0.0.1:4200/api/agents
 ```
 
-### 429 Too Many Requests
+### 429请求过多
 
-**Cause**: GCRA rate limiter triggered.
+**原因**：触发了GCRA速率限制器。
 
-**Fix**: Wait for the `Retry-After` period, or increase rate limits in config:
+**解决方法**：等待`Retry-After`（重试等待时间）指定的时间，或在配置中提高速率限制：
 ```toml
 [api]
-rate_limit_per_second = 20  # Increase if needed
+rate_limit_per_second = 20  # 如有需要可增大此值
 ```
 
-### CORS errors from browser
+### 浏览器中出现CORS错误
 
-**Cause**: Trying to access API from a different origin.
+**原因**：尝试从不同源访问API。
 
-**Fix**: Add your origin to CORS config:
+**解决方法**：在CORS配置中添加您的源地址：
 ```toml
 [api]
 cors_origins = ["http://localhost:5173", "https://your-app.com"]
 ```
 
-### WebSocket disconnects
+### WebSocket连接断开
 
-**Possible causes**:
-- Idle timeout (send periodic pings)
-- Network interruption (reconnect automatically)
-- Agent crashed (check logs)
+**可能原因**：
+- 空闲超时（请定期发送心跳包）
+- 网络中断（会自动重新连接）
+- 智能体崩溃（检查日志）
 
-**Client-side fix**: Implement reconnection logic with exponential backoff.
+**客户端解决方法**：实现带有指数退避策略的重连逻辑。
 
-### OpenAI-compatible API not working with my tool
+### 与OpenAI兼容的API无法与我的工具配合使用
 
-**Checklist**:
-1. Use `POST /v1/chat/completions` (not `/api/agents/{id}/message`)
-2. Set the model to `openfang:agent-name` (e.g., `openfang:coder`)
-3. Streaming: set `"stream": true` for SSE responses
-4. Images: use `image_url` with `data:image/png;base64,...` format
-
----
-
-## Desktop App Issues
-
-### App won't start
-
-**Checklist**:
-1. Only one instance can run at a time (single-instance enforcement)
-2. Check if the daemon is already running on the same ports
-3. Try deleting `~/.openfang/daemon.json` and restarting
-
-### White/blank screen in app
-
-**Cause**: The embedded API server hasn't started yet.
-
-**Fix**: Wait a few seconds. If persistent, check logs for server startup errors.
-
-### System tray icon missing
-
-**Platform-specific**:
-- **Linux**: Requires a system tray (e.g., `libappindicator` on GNOME)
-- **macOS**: Should work out of the box
-- **Windows**: Check notification area settings, may need to show hidden icons
+**检查清单**：
+1. 使用`POST /v1/chat/completions`端点（而非`/api/agents/{id}/message`）
+2. 将模型设置为`openfang:agent-name`格式（例如`openfang:coder`）
+3. 流式响应：设置`"stream": true`以获取SSE响应
+4. 图片：使用`image_url`，格式为`data:image/png;base64,...`
 
 ---
 
-## Performance
+## 桌面应用问题
 
-### High memory usage
+### 应用无法启动
 
-**Tips**:
-- Reduce the number of concurrent agents
-- Use session compaction for long-running agents
-- Use smaller models (Llama 8B instead of 70B for simple tasks)
-- Clear old sessions: `DELETE /api/sessions/{id}`
+**检查清单**：
+1. 同一时间只能运行一个实例（强制单实例运行）
+2. 检查守护进程是否已在同一端口上运行
+3. 尝试删除`~/.openfang/daemon.json`并重启应用
 
-### Slow startup
+### 应用显示白屏/空白屏幕
 
-**Normal startup**: <200ms for the kernel, ~1-2s with channel adapters.
+**原因**：内嵌的API服务器尚未启动。
 
-If slower:
-- Check database size (`~/.openfang/data/openfang.db`)
-- Reduce the number of enabled channels
-- Check network connectivity (MCP server connections happen at boot)
+**解决方法**：等待几秒钟。如果问题持续存在，检查日志中是否有服务器启动错误信息。
 
-### High CPU usage
+### 系统托盘图标缺失
 
-**Possible causes**:
-- WASM sandbox execution (fuel-limited, should self-terminate)
-- Multiple agents running simultaneously
-- Channel adapters reconnecting (exponential backoff)
+**平台特定问题**：
+- **Linux**：需要系统托盘支持（例如GNOME桌面需要`libappindicator`）
+- **macOS**：应可正常显示
+- **Windows**：检查通知区域设置，可能需要显示隐藏图标
 
 ---
 
-## FAQ
+## 性能问题
 
-### How do I switch the default LLM provider?
+### 内存占用过高
 
-Edit `~/.openfang/config.toml`:
+**优化建议**：
+- 减少同时运行的智能体数量
+- 对长时间运行的智能体使用会话压缩功能
+- 对于简单任务，使用较小模型（如使用Llama 8B而非70B模型）
+- 清理旧会话：`DELETE /api/sessions/{id}`
+
+### 启动速度慢
+
+**正常启动时间**：内核启动小于200毫秒，包含渠道适配器启动约1-2秒。
+
+如果启动速度更慢：
+- 检查数据库大小（`~/.openfang/data/openfang.db`）
+- 减少启用的渠道数量
+- 检查网络连接（MCP服务器连接在启动时建立）
+
+### CPU占用率过高
+
+**可能原因**：
+- WASM沙箱执行（受燃料限制，应能自行终止）
+- 多个智能体同时运行
+- 渠道适配器重新连接（使用指数退避策略）
+
+---
+
+## 常见问题解答
+
+### 如何切换默认的大语言模型提供商？
+
+编辑`~/.openfang/config.toml`文件：
 ```toml
 [default_model]
 provider = "groq"
@@ -453,105 +453,105 @@ model = "llama-3.3-70b-versatile"
 api_key_env = "GROQ_API_KEY"
 ```
 
-### Can I use multiple providers at the same time?
+### 可以同时使用多个提供商吗？
 
-Yes. Each agent can use a different provider via its manifest `[model]` section. The kernel creates a dedicated driver per unique provider configuration.
+可以。每个智能体可以通过其清单文件中的`[model]`部分使用不同的提供商。内核会为每个独特的提供商配置创建专用的驱动程序。
 
-### How do I add a new channel?
+### 如何添加新渠道？
 
-1. Add the channel config to `~/.openfang/config.toml` under `[channels]`
-2. Set the required environment variables (tokens, secrets)
-3. Restart the daemon
+1. 在`~/.openfang/config.toml`的`[channels]`部分添加渠道配置
+2. 设置所需的环境变量（令牌、密钥等）
+3. 重启守护进程
 
-### How do I update OpenFang?
+### 如何更新OpenFang？
 
 ```bash
-# From source
+# 从源码更新
 cd openfang && git pull && cargo install --path crates/openfang-cli
 
-# Docker
+# Docker更新
 docker pull ghcr.io/RightNow-AI/openfang:latest
 ```
 
-### Can agents talk to each other?
+### 智能体之间可以相互通信吗？
 
-Yes. Agents can use the `agent_send`, `agent_spawn`, `agent_find`, and `agent_list` tools to communicate. The orchestrator template is specifically designed for multi-agent delegation.
+可以。智能体可以使用`agent_send`、`agent_spawn`、`agent_find`和`agent_list`等工具进行通信。编排器模板专门设计用于多智能体任务委派。
 
-### Is my data sent to the cloud?
+### 我的数据会被发送到云端吗？
 
-Only LLM API calls go to the provider's servers. All agent data, memory, sessions, and configuration are stored locally in SQLite (`~/.openfang/data/openfang.db`). The OFP wire protocol uses HMAC-SHA256 mutual authentication for P2P communication.
+只有大语言模型API调用会发送到提供商的服务器。所有智能体数据、记忆、会话和配置都本地存储在SQLite数据库中（`~/.openfang/data/openfang.db`）。OFP线路协议使用HMAC-SHA256双向认证进行P2P通信。
 
-### How do I back up my data?
+### 如何备份我的数据？
 
-Back up these files:
-- `~/.openfang/config.toml` (configuration)
-- `~/.openfang/data/openfang.db` (all agent data, memory, sessions)
-- `~/.openfang/skills/` (installed skills)
+备份以下文件：
+- `~/.openfang/config.toml`（配置文件）
+- `~/.openfang/data/openfang.db`（所有智能体数据、记忆、会话）
+- `~/.openfang/skills/`（已安装的技能）
 
-### How do I reset everything?
+### 如何完全重置所有内容？
 
 ```bash
 rm -rf ~/.openfang
-openfang init  # Start fresh
+openfang init  # 重新开始
 ```
 
-### Can I run OpenFang without an internet connection?
+### 可以在没有网络连接的情况下运行OpenFang吗？
 
-Yes, if you use a local LLM provider:
-- **Ollama**: `ollama serve` + `ollama pull llama3.2`
-- **vLLM**: Self-hosted model server
-- **LM Studio**: GUI-based local model runner
+可以，如果您使用本地大语言模型提供商：
+- **Ollama**：`ollama serve` + `ollama pull llama3.2`
+- **vLLM**：自托管模型服务器
+- **LM Studio**：基于图形界面的本地模型运行器
 
-Set the provider in config:
+在配置中设置提供商：
 ```toml
 [default_model]
 provider = "ollama"
 model = "llama3.2"
 ```
 
-### What's the difference between OpenFang and OpenClaw?
+### OpenFang和OpenClaw有什么区别？
 
-| Aspect | OpenFang | OpenClaw |
+| 方面 | OpenFang | OpenClaw |
 |--------|----------|----------|
-| Language | Rust | Python |
-| Channels | 40 | 38 |
-| Skills | 60 | 57 |
-| Providers | 20 | 3 |
-| Security | 16 systems | Config-based |
-| Binary size | ~30 MB | ~200 MB |
-| Startup | <200 ms | ~3 s |
+| 编程语言 | Rust | Python |
+| 渠道数量 | 40个 | 38个 |
+| 技能数量 | 60个 | 57个 |
+| 提供商数量 | 20个 | 3个 |
+| 安全系统 | 16个 | 基于配置 |
+| 二进制文件大小 | 约30 MB | 约200 MB |
+| 启动时间 | 小于200毫秒 | 约3秒 |
 
-OpenFang can import OpenClaw configs: `openfang migrate --from openclaw`
+OpenFang可以导入OpenClaw的配置：`openfang migrate --from openclaw`
 
-### How do I report a bug or request a feature?
+### 如何报告错误或请求新功能？
 
-- Bugs: Open an issue on GitHub
-- Security: See [SECURITY.md](../SECURITY.md) for responsible disclosure
-- Features: Open a GitHub discussion or PR
+- 报告错误：在GitHub上创建Issue
+- 安全问题：请参阅[SECURITY.md](../SECURITY.md)了解负责任的披露流程
+- 请求功能：在GitHub上发起讨论或创建Pull Request
 
-### What are the system requirements?
+### 系统要求是什么？
 
-| Resource | Minimum | Recommended |
+| 资源 | 最低要求 | 推荐配置 |
 |----------|---------|-------------|
-| RAM | 128 MB | 512 MB |
-| Disk | 50 MB (binary) | 500 MB (with data) |
-| CPU | Any x86_64/ARM64 | 2+ cores |
-| OS | Linux, macOS, Windows | Any |
-| Rust | 1.75+ (build only) | Latest stable |
+| 内存 | 128 MB | 512 MB |
+| 磁盘空间 | 50 MB（二进制文件） | 500 MB（含数据） |
+| CPU | 任意x86_64/ARM64架构 | 2核或更多 |
+| 操作系统 | Linux、macOS、Windows | 任意 |
+| Rust版本 | 1.75或更高（仅编译时需要） | 最新稳定版 |
 
-### How do I enable debug logging for a specific crate?
+### 如何为特定模块启用调试日志？
 
 ```bash
 RUST_LOG=openfang_runtime=debug,openfang_channels=info openfang start
 ```
 
-### Can I use OpenFang as a library?
+### 可以将OpenFang作为库使用吗？
 
-Yes. Each crate is independently usable:
+可以。每个crate都可以独立使用：
 ```toml
 [dependencies]
 openfang-runtime = { path = "crates/openfang-runtime" }
 openfang-memory = { path = "crates/openfang-memory" }
 ```
 
-The `openfang-kernel` crate assembles everything, but you can use individual crates for custom integrations.
+`openfang-kernel`crate整合了所有组件，但您也可以使用独立的crate进行自定义集成开发。

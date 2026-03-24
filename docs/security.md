@@ -1,101 +1,94 @@
-# OpenFang Security Architecture
+# OpenFang 安全架构
 
-> **Security Contact:** jaber@rightnowai.co — Report vulnerabilities via email. We respond within 48 hours.
+> **安全联系人:** jaber@rightnowai.co — 通过电子邮件报告漏洞。我们会在48小时内响应。
 
-This document provides a comprehensive technical reference for every security
-system in the OpenFang Agent Operating System.  All struct names, function
-signatures, constant values, and algorithm descriptions are drawn directly from
-the source code.
+本文档为OpenFang Agent操作系统中的每一个安全系统提供全面的技术参考。所有结构体名称、函数签名、常量值和算法描述均直接源自源代码。
 
 ---
 
-## Table of Contents
+## 目录
 
-1.  [Security Overview](#1-security-overview)
-2.  [Capability-Based Security](#2-capability-based-security)
-3.  [WASM Dual Metering](#3-wasm-dual-metering)
-4.  [Merkle Hash Chain Audit Trail](#4-merkle-hash-chain-audit-trail)
-5.  [Information Flow Taint Tracking](#5-information-flow-taint-tracking)
-6.  [Ed25519 Manifest Signing](#6-ed25519-manifest-signing)
-7.  [SSRF Protection](#7-ssrf-protection)
-8.  [Secret Zeroization](#8-secret-zeroization)
-9.  [OFP Mutual Authentication](#9-ofp-mutual-authentication)
-10. [Security Headers](#10-security-headers)
-11. [GCRA Rate Limiter](#11-gcra-rate-limiter)
-12. [Path Traversal Prevention](#12-path-traversal-prevention)
-13. [Subprocess Sandbox](#13-subprocess-sandbox)
-14. [Prompt Injection Scanner](#14-prompt-injection-scanner)
-15. [Loop Guard](#15-loop-guard)
-16. [Session Repair](#16-session-repair)
-17. [Health Endpoint Redaction](#17-health-endpoint-redaction)
-18. [Security Configuration](#18-security-configuration)
-19. [Security Dependencies](#19-security-dependencies)
-
----
-
-## 1. Security Overview
-
-OpenFang implements **defense-in-depth** security.  No single mechanism is
-trusted to be the sole protector; instead, 16 independent systems form
-overlapping layers so that a failure in any one layer is caught by others.
-
-| # | System | Crate | Protects Against |
-|---|--------|-------|------------------|
-| 1 | Capability-Based Security | `openfang-types` | Unauthorized actions by agents |
-| 2 | WASM Dual Metering | `openfang-runtime` | Infinite loops, CPU DoS |
-| 3 | Merkle Audit Trail | `openfang-runtime` | Tampered audit logs |
-| 4 | Taint Tracking | `openfang-types` | Prompt injection, data exfiltration |
-| 5 | Ed25519 Manifest Signing | `openfang-types` | Supply chain attacks |
-| 6 | SSRF Protection | `openfang-runtime` | Server-Side Request Forgery |
-| 7 | Secret Zeroization | `openfang-runtime`, `openfang-channels` | Memory forensics, key leakage |
-| 8 | OFP Mutual Auth | `openfang-wire` | Unauthorized peer connections |
-| 9 | Security Headers | `openfang-api` | XSS, clickjacking, MIME sniffing |
-| 10 | GCRA Rate Limiter | `openfang-api` | API abuse, denial of service |
-| 11 | Path Traversal Prevention | `openfang-runtime` | Directory traversal attacks |
-| 12 | Subprocess Sandbox | `openfang-runtime` | Secret leakage via child processes |
-| 13 | Prompt Injection Scanner | `openfang-skills` | Malicious skill prompts |
-| 14 | Loop Guard | `openfang-runtime` | Stuck agent tool loops |
-| 15 | Session Repair | `openfang-runtime` | Corrupted LLM conversation history |
-| 16 | Health Endpoint Redaction | `openfang-api` | Information leakage |
+1.  [安全概述](#1-安全概述)
+2.  [基于能力的安全机制](#2-基于能力的安全机制)
+3.  [WASM双重计量](#3-wasm双重计量)
+4.  [默克尔哈希链审计追踪](#4-默克尔哈希链审计追踪)
+5.  [信息流污点跟踪](#5-信息流污点跟踪)
+6.  [Ed25519清单签名](#6-ed25519清单签名)
+7.  [SSRF防护](#7-ssrf防护)
+8.  [机密数据归零](#8-机密数据归零)
+9.  [OFP双向认证](#9-ofp双向认证)
+10. [安全响应头](#10-安全响应头)
+11. [GCRA速率限制器](#11-gcra速率限制器)
+12. [路径遍历防护](#12-路径遍历防护)
+13. [子进程沙箱](#13-子进程沙箱)
+14. [提示注入扫描器](#14-提示注入扫描器)
+15. [循环防护](#15-循环防护)
+16. [会话修复](#16-会话修复)
+17. [健康端点信息脱敏](#17-健康端点信息脱敏)
+18. [安全配置](#18-安全配置)
+19. [安全相关依赖](#19-安全相关依赖)
 
 ---
 
-## 2. Capability-Based Security
+## 1. 安全概述
 
-**Source:** `openfang-types/src/capability.rs`
+OpenFang 实现了**纵深防御**安全。没有任何单一机制被信任为唯一的保护者；相反，16个独立系统形成了重叠的防护层，使得任何一个层的失效都会被其他层捕获。
 
-OpenFang uses capability-based security.  An agent can only perform actions
-it has been explicitly granted permission to do.  Capabilities are immutable
-after agent creation and are enforced at the kernel level.
+| # | 系统 | Crate | 防护目标 |
+|---|------|-------|----------|
+| 1 | 基于能力的安全机制 | `openfang-types` | 代理的未授权操作 |
+| 2 | WASM双重计量 | `openfang-runtime` | 无限循环，CPU拒绝服务 |
+| 3 | 默克尔审计追踪 | `openfang-runtime` | 被篡改的审计日志 |
+| 4 | 污点跟踪 | `openfang-types` | 提示注入，数据泄露 |
+| 5 | Ed25519清单签名 | `openfang-types` | 供应链攻击 |
+| 6 | SSRF防护 | `openfang-runtime` | 服务端请求伪造 |
+| 7 | 机密数据归零 | `openfang-runtime`, `openfang-channels` | 内存取证，密钥泄露 |
+| 8 | OFP双向认证 | `openfang-wire` | 未经授权的对等连接 |
+| 9 | 安全响应头 | `openfang-api` | XSS，点击劫持，MIME嗅探 |
+| 10 | GCRA速率限制器 | `openfang-api` | API滥用，拒绝服务 |
+| 11 | 路径遍历防护 | `openfang-runtime` | 目录遍历攻击 |
+| 12 | 子进程沙箱 | `openfang-runtime` | 通过子进程泄露机密 |
+| 13 | 提示注入扫描器 | `openfang-skills` | 恶意的技能提示 |
+| 14 | 循环防护 | `openfang-runtime` | 代理工具调用死循环 |
+| 15 | 会话修复 | `openfang-runtime` | 损坏的LLM对话历史 |
+| 16 | 健康端点信息脱敏 | `openfang-api` | 信息泄露 |
 
-### 2.1 Capability Variants
+---
 
-The `Capability` enum defines every permission type:
+## 2. 基于能力的安全机制
+
+**来源:** `openfang-types/src/capability.rs`
+
+OpenFang 使用基于能力的安全模型。一个代理只能执行它被明确授予权限的操作。能力在代理创建后是不可变的，并在内核级别强制执行。
+
+### 2.1 能力变体
+
+`Capability` 枚举定义了所有权限类型：
 
 ```rust
 pub enum Capability {
-    // Filesystem
-    FileRead(String),       // Glob pattern, e.g. "/data/*"
+    // 文件系统
+    FileRead(String),       // 全局模式，例如 "/data/*"
     FileWrite(String),
 
-    // Network
-    NetConnect(String),     // Host:port pattern, e.g. "*.openai.com:443"
+    // 网络
+    NetConnect(String),     // 主机:端口模式，例如 "*.openai.com:443"
     NetListen(u16),
 
-    // Tools
-    ToolInvoke(String),     // Specific tool ID
-    ToolAll,                // All tools (dangerous)
+    // 工具
+    ToolInvoke(String),     // 特定工具ID
+    ToolAll,                // 所有工具（危险）
 
     // LLM
     LlmQuery(String),
     LlmMaxTokens(u64),
 
-    // Agent interaction
+    // 代理交互
     AgentSpawn,
     AgentMessage(String),
     AgentKill(String),
 
-    // Memory
+    // 内存
     MemoryRead(String),
     MemoryWrite(String),
 
@@ -103,35 +96,33 @@ pub enum Capability {
     ShellExec(String),
     EnvRead(String),
 
-    // OFP Wire Protocol
+    // OFP 有线协议
     OfpDiscover,
     OfpConnect(String),
     OfpAdvertise,
 
-    // Economic
+    // 经济
     EconSpend(f64),
     EconEarn,
     EconTransfer(String),
 }
 ```
 
-### 2.2 Pattern Matching
+### 2.2 模式匹配
 
-The `capability_matches(granted, required)` function implements glob-style
-matching:
+`capability_matches(granted, required)` 函数实现了全局风格的匹配：
 
-- **Exact match:** `"api.openai.com:443"` matches `"api.openai.com:443"`
-- **Full wildcard:** `"*"` matches anything
-- **Prefix wildcard:** `"*.openai.com:443"` matches `"api.openai.com:443"`
-- **Suffix wildcard:** `"api.*"` matches `"api.openai.com"`
-- **Middle wildcard:** `"api.*.com"` matches `"api.openai.com"`
-- **ToolAll special case:** `ToolAll` grants any `ToolInvoke(_)`
-- **Numeric bounds:** `LlmMaxTokens(10000)` grants `LlmMaxTokens(5000)` (granted >= required)
+- **精确匹配：** `"api.openai.com:443"` 匹配 `"api.openai.com:443"`
+- **全通配符：** `"*"` 匹配任何内容
+- **前缀通配符：** `"*.openai.com:443"` 匹配 `"api.openai.com:443"`
+- **后缀通配符：** `"api.*"` 匹配 `"api.openai.com"`
+- **中间通配符：** `"api.*.com"` 匹配 `"api.openai.com"`
+- **ToolAll 特例：** `ToolAll` 授予任何 `ToolInvoke(_)`
+- **数值边界：** `LlmMaxTokens(10000)` 授予 `LlmMaxTokens(5000)` (授予值 >= 所需值)
 
-### 2.3 Enforcement Point
+### 2.3 强制执行点
 
-In the WASM sandbox, every host call is checked **before** execution by
-`check_capability()` in `host_functions.rs`:
+在 WASM 沙箱中，每一个主机调用在**执行前**都会由 `host_functions.rs` 中的 `check_capability()` 进行检查：
 
 ```rust
 fn check_capability(
@@ -143,18 +134,15 @@ fn check_capability(
             return Ok(());
         }
     }
-    Err(json!({"error": format!("Capability denied: {required:?}")}))
+    Err(json!({"error": format!("能力被拒绝: {required:?}")}))
 }
 ```
 
-If no granted capability matches the required one, the operation returns a
-JSON error immediately -- the tool is never invoked.
+如果没有授予的能力与所需能力匹配，该操作会立即返回一个 JSON 错误——工具永远不会被调用。
 
-### 2.4 Capability Inheritance
+### 2.4 能力继承
 
-When an agent spawns a child agent, `validate_capability_inheritance()` ensures
-the child's capabilities are a **subset** of the parent's.  This prevents
-privilege escalation:
+当一个代理生成一个子代理时，`validate_capability_inheritance()` 确保子代理的能力是父代理能力的**子集**。这可以防止权限提升：
 
 ```rust
 pub fn validate_capability_inheritance(
@@ -167,8 +155,7 @@ pub fn validate_capability_inheritance(
             .any(|parent_cap| capability_matches(parent_cap, child_cap));
         if !is_covered {
             return Err(format!(
-                "Privilege escalation denied: child requests {:?} \
-                 but parent does not have a matching grant",
+                "权限提升被拒绝：子请求 {:?} 但父级没有匹配的授权",
                 child_cap
             ));
         }
@@ -177,47 +164,40 @@ pub fn validate_capability_inheritance(
 }
 ```
 
-The `host_agent_spawn()` function in `host_functions.rs` calls
-`kernel.spawn_agent_checked(manifest_toml, Some(&state.agent_id), &state.capabilities)`
-which invokes this validation before the child is created.
+`host_functions.rs` 中的 `host_agent_spawn()` 函数会调用 `kernel.spawn_agent_checked(manifest_toml, Some(&state.agent_id), &state.capabilities)`，后者会在子代理创建前执行此验证。
 
 ---
 
-## 3. WASM Dual Metering
+## 3. WASM双重计量
 
-**Source:** `openfang-runtime/src/sandbox.rs`
+**来源:** `openfang-runtime/src/sandbox.rs`
 
-Untrusted WASM modules run inside a Wasmtime sandbox with **two
-independent** metering mechanisms running simultaneously.
+不受信任的 WASM 模块在 Wasmtime 沙箱中运行，并带有**两个独立**的计量机制同时运行。
 
-### 3.1 Fuel Metering (Deterministic)
+### 3.1 燃料计量（确定性）
 
-Fuel metering counts WASM instructions.  The engine deducts fuel for every
-instruction executed.  When the budget is exhausted, execution traps with
-`Trap::OutOfFuel`.
+燃料计量会统计 WASM 指令数。引擎为每一条执行的指令扣除燃料。当预算耗尽时，执行会以 `Trap::OutOfFuel` 陷入。
 
 ```rust
-// SandboxConfig defaults
-pub fuel_limit: u64,  // Default: 1_000_000
+// SandboxConfig 默认值
+pub fuel_limit: u64,  // 默认值: 1_000_000
 
-// Applied at execution time
+// 执行时应用
 if config.fuel_limit > 0 {
     store.set_fuel(config.fuel_limit)?;
 }
 ```
 
-After execution, fuel consumed is reported:
+执行后，会报告消耗的燃料：
 
 ```rust
 let fuel_remaining = store.get_fuel().unwrap_or(0);
 let fuel_consumed = config.fuel_limit.saturating_sub(fuel_remaining);
 ```
 
-### 3.2 Epoch Interruption (Wall-Clock)
+### 3.2 周期中断（挂钟时间）
 
-A watchdog thread sleeps for the configured timeout, then increments the
-engine epoch.  When the epoch advances past the store's deadline, execution
-traps with `Trap::Interrupt`.
+一个看门狗线程休眠配置的超时时间，然后递增引擎周期。当周期超过存储的截止时间时，执行会以 `Trap::Interrupt` 陷入。
 
 ```rust
 store.set_epoch_deadline(1);
@@ -229,30 +209,29 @@ let _watchdog = std::thread::spawn(move || {
 });
 ```
 
-### 3.3 Why Both?
+### 3.3 为什么两者都需要？
 
-| Property | Fuel | Epoch |
-|----------|------|-------|
-| **Metric** | Instruction count | Wall-clock time |
-| **Precision** | Deterministic, reproducible | Non-deterministic |
-| **Catches** | CPU-intensive loops | Host call blocking, I/O waits |
-| **Evasion** | Can waste time in host calls | Can busy-loop cheaply |
+| 属性 | 燃料 | 周期 |
+|----------|------|------|
+| **度量** | 指令数 | 挂钟时间 |
+| **精度** | 确定性，可重现 | 非确定性 |
+| **捕获** | CPU密集型循环 | 主机调用阻塞，I/O等待 |
+| **规避** | 可在主机调用中浪费时间 | 可以廉价地忙循环 |
 
-Together they form a complete defense: fuel catches compute-intensive loops,
-while epochs catch host-call abuse or environmental slowdowns.
+两者共同构成了完整的防御：燃料捕获计算密集型循环，而周期捕获主机调用滥用或环境速度减慢。
 
 ### 3.4 SandboxConfig
 
 ```rust
 pub struct SandboxConfig {
-    pub fuel_limit: u64,           // Default: 1_000_000
-    pub max_memory_bytes: usize,   // Default: 16 MB
+    pub fuel_limit: u64,           // 默认值: 1_000_000
+    pub max_memory_bytes: usize,   // 默认值: 16 MB
     pub capabilities: Vec<Capability>,
-    pub timeout_secs: Option<u64>, // Default: 30 seconds
+    pub timeout_secs: Option<u64>, // 默认值: 30 秒
 }
 ```
 
-### 3.5 Error Types
+### 3.5 错误类型
 
 ```rust
 pub enum SandboxError {
@@ -266,15 +245,13 @@ pub enum SandboxError {
 
 ---
 
-## 4. Merkle Hash Chain Audit Trail
+## 4. 默克尔哈希链审计追踪
 
-**Source:** `openfang-runtime/src/audit.rs`
+**来源:** `openfang-runtime/src/audit.rs`
 
-Every security-critical action is appended to a tamper-evident Merkle hash
-chain, similar to a blockchain.  Each entry contains the SHA-256 hash of its
-own contents concatenated with the hash of the previous entry.
+每一个安全关键操作都会被追加到一个防篡改的默克尔哈希链中，类似于区块链。每个条目包含其自身内容与前一个条目的哈希值拼接后的 SHA-256 哈希值。
 
-### 4.1 Auditable Actions
+### 4.1 可审计操作
 
 ```rust
 pub enum AuditAction {
@@ -293,25 +270,24 @@ pub enum AuditAction {
 }
 ```
 
-### 4.2 Entry Structure
+### 4.2 条目结构
 
 ```rust
 pub struct AuditEntry {
-    pub seq: u64,          // Monotonically increasing sequence number
+    pub seq: u64,          // 单调递增的序列号
     pub timestamp: String, // ISO-8601
     pub agent_id: String,
     pub action: AuditAction,
-    pub detail: String,    // e.g. tool name, file path
-    pub outcome: String,   // "ok", "denied", error message
-    pub prev_hash: String, // SHA-256 of previous entry (or 64 zeros)
-    pub hash: String,      // SHA-256 of this entry + prev_hash
+    pub detail: String,    // 例如工具名称、文件路径
+    pub outcome: String,   // "ok", "denied", 错误信息
+    pub prev_hash: String, // 前一个条目的 SHA-256 哈希（或 64 个零）
+    pub hash: String,      // 此条目 + prev_hash 的 SHA-256 哈希
 }
 ```
 
-### 4.3 Hash Computation
+### 4.3 哈希计算
 
-Each entry's hash is computed from all of its fields concatenated with the
-previous entry's hash:
+每个条目的哈希值由它的所有字段与前一个条目的哈希值拼接后计算得出：
 
 ```rust
 fn compute_entry_hash(
@@ -331,28 +307,26 @@ fn compute_entry_hash(
 }
 ```
 
-### 4.4 Chain Integrity Verification
+### 4.4 链完整性验证
 
-`AuditLog::verify_integrity()` walks the entire chain and recomputes every
-hash.  If any entry has been tampered with, the recomputed hash will not match
-the stored hash, or the `prev_hash` linkage will be broken:
+`AuditLog::verify_integrity()` 遍历整个链并重新计算每一个哈希。如果任何条目被篡改，重新计算的哈希将与存储的哈希不匹配，或者 `prev_hash` 链接将被破坏：
 
 ```rust
 pub fn verify_integrity(&self) -> Result<(), String> {
     let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-    let mut expected_prev = "0".repeat(64);  // Genesis sentinel
+    let mut expected_prev = "0".repeat(64);  // 创世哨兵
 
     for entry in entries.iter() {
         if entry.prev_hash != expected_prev {
             return Err(format!(
-                "chain break at seq {}: expected prev_hash {} but found {}",
+                "在 seq {} 处链断裂：期望 prev_hash {} 但发现 {}",
                 entry.seq, expected_prev, entry.prev_hash
             ));
         }
         let recomputed = compute_entry_hash(/* ... */);
         if recomputed != entry.hash {
             return Err(format!(
-                "hash mismatch at seq {}: expected {} but found {}",
+                "在 seq {} 处哈希不匹配：期望 {} 但发现 {}",
                 entry.seq, recomputed, entry.hash
             ));
         }
@@ -362,150 +336,141 @@ pub fn verify_integrity(&self) -> Result<(), String> {
 }
 ```
 
-### 4.5 Thread Safety
+### 4.5 线程安全
 
-`AuditLog` uses `Mutex<Vec<AuditEntry>>` and `Mutex<String>` for the tip hash.
-Both locks use `unwrap_or_else(|e| e.into_inner())` to recover from poisoned
-mutexes, ensuring the audit log remains available even after a panic.
+`AuditLog` 对条目向量使用 `Mutex<Vec<AuditEntry>>`，对链尖哈希使用 `Mutex<String>`。两个锁都使用 `unwrap_or_else(|e| e.into_inner())` 从中毒的互斥锁中恢复，确保即使在恐慌后审计日志仍然可用。
 
 ### 4.6 API
 
-| Method | Description |
+| 方法 | 描述 |
 |--------|-------------|
-| `AuditLog::new()` | Creates an empty log with genesis sentinel (`"0" * 64`) |
-| `record(agent_id, action, detail, outcome)` | Appends an entry, returns its hash |
-| `verify_integrity()` | Validates the entire chain |
-| `tip_hash()` | Returns the hash of the most recent entry |
-| `len()` / `is_empty()` | Entry count |
-| `recent(n)` | Returns the most recent `n` entries (cloned) |
+| `AuditLog::new()` | 创建一个带有创世哨兵（`"0" * 64`）的空日志 |
+| `record(agent_id, action, detail, outcome)` | 追加一个条目，返回其哈希值 |
+| `verify_integrity()` | 验证整个链 |
+| `tip_hash()` | 返回最近一个条目的哈希值 |
+| `len()` / `is_empty()` | 条目计数 |
+| `recent(n)` | 返回最近的 `n` 个条目（克隆） |
 
 ---
 
-## 5. Information Flow Taint Tracking
+## 5. 信息流污点跟踪
 
-**Source:** `openfang-types/src/taint.rs`
+**来源:** `openfang-types/src/taint.rs`
 
-OpenFang implements a lattice-based taint propagation model that prevents
-tainted values from flowing into sensitive sinks without explicit
-declassification.  This guards against prompt injection, data exfiltration,
-and confused-deputy attacks.
+OpenFang 实现了一个基于格的污点传播模型，该模型可防止被污染的值在未经明确降级的情况下流入敏感接收器。这可以防范提示注入、数据泄露和 confused-deputy 攻击。
 
-### 5.1 Taint Labels
+### 5.1 污点标签
 
 ```rust
 pub enum TaintLabel {
-    ExternalNetwork,  // Data from external network requests
-    UserInput,        // Direct user input
-    Pii,              // Personally identifiable information
-    Secret,           // API keys, tokens, passwords
-    UntrustedAgent,   // Data from sandboxed/untrusted agents
+    ExternalNetwork,  // 来自外部网络请求的数据
+    UserInput,        // 直接用户输入
+    Pii,              // 个人身份信息
+    Secret,           // API密钥、令牌、密码
+    UntrustedAgent,   // 来自沙箱/不受信代理的数据
 }
 ```
 
-### 5.2 Tainted Values
+### 5.2 污点值
 
 ```rust
 pub struct TaintedValue {
-    pub value: String,              // The payload
-    pub labels: HashSet<TaintLabel>, // Attached taint labels
-    pub source: String,             // Human-readable origin
+    pub value: String,              // 载荷
+    pub labels: HashSet<TaintLabel>, // 附加的污点标签
+    pub source: String,             // 人类可读的来源
 }
 ```
 
-Key methods:
+关键方法：
 
-| Method | Description |
+| 方法 | 描述 |
 |--------|-------------|
-| `TaintedValue::new(value, labels, source)` | Create with labels |
-| `TaintedValue::clean(value, source)` | Create with no labels (untainted) |
-| `merge_taint(&mut self, other)` | Union of labels (for concatenation) |
-| `check_sink(&self, sink)` | Check if value can flow to sink |
-| `declassify(&mut self, label)` | Remove a specific label (explicit security decision) |
-| `is_tainted(&self) -> bool` | True if any labels present |
+| `TaintedValue::new(value, labels, source)` | 使用标签创建 |
+| `TaintedValue::clean(value, source)` | 创建无标签（未受污染）的值 |
+| `merge_taint(&mut self, other)` | 标签的并集（用于拼接） |
+| `check_sink(&self, sink)` | 检查值是否可以流入接收器 |
+| `declassify(&mut self, label)` | 移除特定标签（明确的安全决策） |
+| `is_tainted(&self) -> bool` | 如果存在任何标签则返回真 |
 
-### 5.3 Taint Sinks
+### 5.3 污点接收器
 
-A `TaintSink` defines which labels are **blocked** from reaching it:
+一个 `TaintSink` 定义了哪些标签被**阻止**到达它：
 
-| Sink | Blocked Labels | Rationale |
+| 接收器 | 阻止的标签 | 理由 |
 |------|---------------|-----------|
-| `TaintSink::shell_exec()` | `ExternalNetwork`, `UntrustedAgent`, `UserInput` | Prevents command injection |
-| `TaintSink::net_fetch()` | `Secret`, `Pii` | Prevents data exfiltration |
-| `TaintSink::agent_message()` | `Secret` | Prevents secret leakage to other agents |
+| `TaintSink::shell_exec()` | `ExternalNetwork`, `UntrustedAgent`, `UserInput` | 防止命令注入 |
+| `TaintSink::net_fetch()` | `Secret`, `Pii` | 防止数据泄露 |
+| `TaintSink::agent_message()` | `Secret` | 防止向其他代理泄露机密 |
 
-### 5.4 Violation Handling
+### 5.4 违规处理
 
-When `check_sink()` finds a blocked label, it returns a `TaintViolation`:
+当 `check_sink()` 发现被阻止的标签时，它会返回一个 `TaintViolation`：
 
 ```rust
 pub struct TaintViolation {
-    pub label: TaintLabel,    // The offending label
-    pub sink_name: String,    // "shell_exec", "net_fetch", etc.
-    pub source: String,       // Where the tainted value came from
+    pub label: TaintLabel,    // 违规的标签
+    pub sink_name: String,    // "shell_exec", "net_fetch" 等
+    pub source: String,       // 被污染值的来源
 }
 ```
 
-Display: `taint violation: label 'Secret' from source 'env_var' is not allowed to reach sink 'net_fetch'`
+显示：`污点违规：标签 'Secret' 来自源 'env_var' 不允许到达接收器 'net_fetch'`
 
-### 5.5 Declassification
+### 5.5 降级
 
-Declassification is an **explicit security decision**.  The caller asserts
-that the value has been sanitized:
+降级是一个**明确的安全决策**。调用者断言该值已被清理：
 
 ```rust
 tainted.declassify(&TaintLabel::ExternalNetwork);
 tainted.declassify(&TaintLabel::UserInput);
-// After declassification, value can flow to shell_exec
+// 降级后，值可以流向 shell_exec
 assert!(tainted.check_sink(&TaintSink::shell_exec()).is_ok());
 ```
 
-### 5.6 Taint Propagation
+### 5.6 污点传播
 
-When two values are combined (concatenation, interpolation), the result must
-carry the union of both label sets:
+当两个值被组合时（拼接、插值），结果必须携带两个标签集的并集：
 
 ```rust
 let mut combined = TaintedValue::new(/* ... */);
 combined.merge_taint(&other_value);
-// combined.labels is now the union of both
+// combined.labels 现在是两者的并集
 ```
 
 ---
 
-## 6. Ed25519 Manifest Signing
+## 6. Ed25519清单签名
 
-**Source:** `openfang-types/src/manifest_signing.rs`
+**来源:** `openfang-types/src/manifest_signing.rs`
 
-Agent manifests define an agent's capabilities, tools, and configuration.
-A compromised manifest can grant elevated privileges.  This module provides
-Ed25519-based cryptographic signing.
+代理清单定义了代理的能力、工具和配置。被篡改的清单可能授予提升的权限。此模块提供基于 Ed25519 的加密签名。
 
-### 6.1 Signing Scheme
+### 6.1 签名方案
 
-1. Compute SHA-256 of the manifest content (raw TOML text).
-2. Sign the hash with Ed25519 (via `ed25519-dalek`).
-3. Bundle the signature, public key, and content hash into a `SignedManifest` envelope.
+1.  计算清单内容（原始 TOML 文本）的 SHA-256 哈希值。
+2.  使用 Ed25519（通过 `ed25519-dalek`）对哈希值进行签名。
+3.  将签名、公钥和内容哈希打包到一个 `SignedManifest` 信封中。
 
-### 6.2 SignedManifest Structure
+### 6.2 SignedManifest 结构
 
 ```rust
 pub struct SignedManifest {
-    pub manifest: String,           // Raw TOML content
-    pub content_hash: String,       // Hex SHA-256 of manifest
-    pub signature: Vec<u8>,         // Ed25519 signature (64 bytes)
-    pub signer_public_key: Vec<u8>, // Ed25519 public key (32 bytes)
-    pub signer_id: String,          // Human-readable signer ID
+    pub manifest: String,           // 原始 TOML 内容
+    pub content_hash: String,       // 清单的十六进制 SHA-256
+    pub signature: Vec<u8>,         // Ed25519 签名（64 字节）
+    pub signer_public_key: Vec<u8>, // Ed25519 公钥（32 字节）
+    pub signer_id: String,          // 人类可读的签名者ID
 }
 ```
 
-### 6.3 Signing
+### 6.3 签名
 
 ```rust
 let signing_key = SigningKey::generate(&mut OsRng);
 let signed = SignedManifest::sign(manifest_toml, &signing_key, "admin@org.com");
 ```
 
-Internally:
+内部实现：
 
 ```rust
 pub fn sign(manifest: impl Into<String>, signing_key: &SigningKey, signer_id: impl Into<String>) -> Self {
@@ -523,67 +488,63 @@ pub fn sign(manifest: impl Into<String>, signing_key: &SigningKey, signer_id: im
 }
 ```
 
-### 6.4 Verification
+### 6.4 验证
 
-Two-phase verification:
+两阶段验证：
 
-1. **Hash check:** Recompute SHA-256 of `manifest` and compare to `content_hash`.
-2. **Signature check:** Verify the Ed25519 signature over `content_hash` using `signer_public_key`.
+1.  **哈希检查：** 重新计算 `manifest` 的 SHA-256 并与 `content_hash` 比较。
+2.  **签名检查：** 使用 `signer_public_key` 验证对 `content_hash` 的 Ed25519 签名。
 
 ```rust
 pub fn verify(&self) -> Result<(), String> {
     let recomputed = hash_manifest(&self.manifest);
     if recomputed != self.content_hash {
-        return Err("content hash mismatch: ...");
+        return Err("内容哈希不匹配：...");
     }
     let verifying_key = VerifyingKey::from_bytes(&pk_bytes)?;
     let signature = Signature::from_bytes(&sig_bytes);
     verifying_key.verify(self.content_hash.as_bytes(), &signature)
-        .map_err(|e| format!("signature verification failed: {}", e))
+        .map_err(|e| format!("签名验证失败：{}", e))
 }
 ```
 
-### 6.5 Tamper Detection
+### 6.5 篡改检测
 
-- Modifying the manifest content after signing causes a **content hash mismatch**.
-- Replacing the public key with a different key causes a **signature verification failure**.
-- Both attacks are caught by `verify()`.
+-   签名后修改清单内容会导致**内容哈希不匹配**。
+-   将公钥替换为不同的密钥会导致**签名验证失败**。
+-   这两种攻击都会被 `verify()` 捕获。
 
 ---
 
-## 7. SSRF Protection
+## 7. SSRF防护
 
-**Source:** `openfang-runtime/src/host_functions.rs`
+**来源:** `openfang-runtime/src/host_functions.rs`
 
-The `host_net_fetch` function (WASM host call for network requests) includes
-comprehensive Server-Side Request Forgery protection.
+`host_net_fetch` 函数（用于网络请求的 WASM 主机调用）包含了全面的服务端请求伪造防护。
 
-### 7.1 Scheme Validation
+### 7.1 方案验证
 
-Only `http://` and `https://` schemes are allowed.  All others (`file://`,
-`gopher://`, `ftp://`) are blocked immediately:
+只允许 `http://` 和 `https://` 方案。所有其他方案（`file://`、`gopher://`、`ftp://`）会立即被阻止：
 
 ```rust
 if !url.starts_with("http://") && !url.starts_with("https://") {
-    return Err(json!({"error": "Only http:// and https:// URLs are allowed"}));
+    return Err(json!({"error": "只允许 http:// 和 https:// 的 URL"}));
 }
 ```
 
-### 7.2 Hostname Blocklist
+### 7.2 主机名黑名单
 
-Before DNS resolution, these hostnames are blocked:
+在 DNS 解析之前，这些主机名会被阻止：
 
-- `localhost`
-- `metadata.google.internal`
-- `metadata.aws.internal`
-- `instance-data`
-- `169.254.169.254` (AWS/GCP metadata endpoint)
+-   `localhost`
+-   `metadata.google.internal`
+-   `metadata.aws.internal`
+-   `instance-data`
+-   `169.254.169.254`（AWS/GCP 元数据端点）
 
-### 7.3 DNS Resolution Check
+### 7.3 DNS 解析检查
 
-After the hostname blocklist, the function resolves the hostname to IP
-addresses and checks **every resolved IP** against private ranges.  This
-defeats DNS rebinding attacks:
+在主机名黑名单检查之后，该函数将主机名解析为 IP 地址，并检查**每一个解析出的 IP** 是否在私有范围内。这可以防御 DNS 重绑定攻击：
 
 ```rust
 let socket_addr = format!("{hostname}:{port}");
@@ -592,26 +553,26 @@ if let Ok(addrs) = socket_addr.to_socket_addrs() {
         let ip = addr.ip();
         if ip.is_loopback() || ip.is_unspecified() || is_private_ip(&ip) {
             return Err(json!({"error": format!(
-                "SSRF blocked: {hostname} resolves to private IP {ip}"
+                "SSRF 被阻止：{hostname} 解析为私有 IP {ip}"
             )}));
         }
     }
 }
 ```
 
-### 7.4 Private IP Detection
+### 7.4 私有 IP 检测
 
-The `is_private_ip()` function covers:
+`is_private_ip()` 函数涵盖：
 
-**IPv4:**
-- `10.0.0.0/8` -- RFC 1918
-- `172.16.0.0/12` -- RFC 1918
-- `192.168.0.0/16` -- RFC 1918
-- `169.254.0.0/16` -- Link-local (AWS metadata)
+**IPv4：**
+-   `10.0.0.0/8` -- RFC 1918
+-   `172.16.0.0/12` -- RFC 1918
+-   `192.168.0.0/16` -- RFC 1918
+-   `169.254.0.0/16` -- 链路本地（AWS 元数据）
 
-**IPv6:**
-- `fc00::/7` -- Unique Local Address
-- `fe80::/10` -- Link-local
+**IPv6：**
+-   `fc00::/7` -- 唯一本地地址
+-   `fe80::/10` -- 链路本地
 
 ```rust
 fn is_private_ip(ip: &std::net::IpAddr) -> bool {
@@ -631,10 +592,9 @@ fn is_private_ip(ip: &std::net::IpAddr) -> bool {
 }
 ```
 
-### 7.5 Host Extraction
+### 7.5 主机提取
 
-`extract_host_from_url()` parses the URL to extract `host:port` for both
-SSRF checking and capability matching:
+`extract_host_from_url()` 解析 URL 以提取 `host:port`，用于 SSRF 检查和能力匹配：
 
 ```
 https://api.openai.com/v1/chat  ->  api.openai.com:443
@@ -644,41 +604,37 @@ http://example.com              ->  example.com:80
 
 ---
 
-## 8. Secret Zeroization
+## 8. 机密数据归零
 
-**Source:** All LLM driver modules, channel adapters, and web search modules.
+**来源：** 所有 LLM 驱动模块、通道适配器和网络搜索模块。
 
-OpenFang uses `Zeroizing<String>` from the `zeroize` crate on every field
-that holds secret material.  When the value is dropped, its memory is
-overwritten with zeros, preventing secrets from lingering in memory.
+OpenFang 在每一个持有机密材料的字段上使用 `zeroize` crate 的 `Zeroizing<String>`。当值被丢弃时，其内存会被零覆盖，防止机密在内存中残留。
 
-### 8.1 How It Works
+### 8.1 工作原理
 
-`Zeroizing<T>` is a smart-pointer wrapper from the `zeroize` crate.  It
-implements `Deref<Target=T>` for transparent usage and `Drop` for automatic
-zeroization:
+`Zeroizing<T>` 是来自 `zeroize` crate 的一个智能指针包装器。它实现了 `Deref<Target=T>` 以便透明使用，并实现了 `Drop` 以进行自动归零：
 
 ```rust
-// On Drop, the inner String's buffer is overwritten with zeros
+// 在 Drop 时，内部 String 的缓冲区会被零覆盖
 let key = Zeroizing::new("sk-secret-key".to_string());
-// Use key transparently via Deref
+// 通过 Deref 透明地使用 key
 client.post(url).header("authorization", format!("Bearer {}", &*key));
-// When key goes out of scope, memory is zeroed
+// 当 key 超出作用域时，内存被归零
 ```
 
-### 8.2 Fields Using Zeroization
+### 8.2 使用 Zeroization 的字段
 
-**LLM Drivers** (`openfang-runtime/src/drivers/`):
+**LLM 驱动** (`openfang-runtime/src/drivers/`)：
 
-| Driver | Field |
+| 驱动 | 字段 |
 |--------|-------|
 | `AnthropicDriver` | `api_key: Zeroizing<String>` |
 | `GeminiDriver` | `api_key: Zeroizing<String>` |
 | `OpenAiCompatDriver` | `api_key: Zeroizing<String>` |
 
-**Channel Adapters** (`openfang-channels/src/`):
+**通道适配器** (`openfang-channels/src/`)：
 
-| Adapter | Field(s) |
+| 适配器 | 字段 |
 |---------|----------|
 | `DiscordAdapter` | `token: Zeroizing<String>` |
 | `EmailAdapter` | `password: Zeroizing<String>` |
@@ -689,7 +645,7 @@ client.post(url).header("authorization", format!("Bearer {}", &*key));
 | `GitterAdapter` | `token: Zeroizing<String>` |
 | `GotifyAdapter` | `app_token: Zeroizing<String>`, `client_token: Zeroizing<String>` |
 
-**Web Search** (`openfang-runtime/src/web_search.rs`):
+**网络搜索** (`openfang-runtime/src/web_search.rs`)：
 
 ```rust
 fn resolve_api_key(env_var: &str) -> Option<Zeroizing<String>> {
@@ -697,41 +653,37 @@ fn resolve_api_key(env_var: &str) -> Option<Zeroizing<String>> {
 }
 ```
 
-**Embedding** (`openfang-runtime/src/embedding.rs`):
+**嵌入** (`openfang-runtime/src/embedding.rs`)：
 
-| Struct | Field |
+| 结构体 | 字段 |
 |--------|-------|
 | `EmbeddingClient` | `api_key: Zeroizing<String>` |
 
-### 8.3 Why It Matters
+### 8.3 为何重要
 
-Without zeroization, secrets remain in memory after use until the OS
-reclaims the page.  An attacker with access to a core dump, swap file, or
-memory forensics tool can recover API keys.  `Zeroizing<String>` ensures
-the secret is overwritten as soon as it is no longer needed.
+如果没有归零，机密在使用后会一直保留在内存中，直到操作系统回收该页面。能够访问核心转储、交换文件或内存取证工具的攻击者可以恢复 API 密钥。`Zeroizing<String>` 确保机密在不再需要时立即被覆盖。
 
 ---
 
-## 9. OFP Mutual Authentication
+## 9. OFP双向认证
 
-**Source:** `openfang-wire/src/peer.rs`
+**来源:** `openfang-wire/src/peer.rs`
 
-The OpenFang Wire Protocol (OFP) uses HMAC-SHA256 with nonce-based mutual
-authentication over TCP connections.
+OpenFang 有线协议（OFP）在 TCP 连接上使用基于随机数的 HMAC-SHA256 双向认证。
 
-### 9.1 Pre-Shared Key Requirement
+### 9.1 预共享密钥要求
 
-OFP refuses to start without a `shared_secret`:
+如果没有 `shared_secret`，OFP 拒绝启动：
 
 ```rust
 if config.shared_secret.is_empty() {
     return Err(WireError::HandshakeFailed(
-        "OFP requires shared_secret. Set [network] shared_secret in config.toml".into(),
+        "OFP 需要 shared_secret。请在 config.toml 的 [network] 中设置 shared_secret".into(),
     ));
 }
 ```
 
-### 9.2 HMAC Functions
+### 9.2 HMAC 函数
 
 ```rust
 type HmacSha256 = Hmac<Sha256>;
@@ -749,52 +701,51 @@ fn hmac_verify(secret: &str, data: &[u8], signature: &str) -> bool {
 }
 ```
 
-**Constant-time comparison** (`subtle::ConstantTimeEq`) prevents
-timing side-channel attacks.
+**恒定时间比较** (`subtle::ConstantTimeEq`) 可防止计时侧信道攻击。
 
-### 9.3 Handshake Protocol
+### 9.3 握手协议
 
-**Initiator (client):**
+**发起方（客户端）：**
 
-1. Generate a random UUID nonce.
-2. Compute `auth_data = nonce + node_id`.
-3. Compute `auth_hmac = hmac_sign(shared_secret, auth_data)`.
-4. Send `Handshake { node_id, node_name, protocol_version, agents, nonce, auth_hmac }`.
+1.  生成一个随机的 UUID 随机数。
+2.  计算 `auth_data = nonce + node_id`。
+3.  计算 `auth_hmac = hmac_sign(shared_secret, auth_data)`。
+4.  发送 `Handshake { node_id, node_name, protocol_version, agents, nonce, auth_hmac }`。
 
-**Responder (server):**
+**响应方（服务端）：**
 
-1. Receive the `Handshake` message.
-2. Verify the incoming HMAC: `hmac_verify(shared_secret, nonce + node_id, auth_hmac)`.
-3. If verification fails, return error code 403.
-4. Generate a new UUID nonce for the ack.
-5. Compute `ack_auth_data = ack_nonce + self.node_id`.
-6. Compute `ack_hmac = hmac_sign(shared_secret, ack_auth_data)`.
-7. Send `HandshakeAck { node_id, node_name, protocol_version, agents, nonce: ack_nonce, auth_hmac: ack_hmac }`.
+1.  接收 `Handshake` 消息。
+2.  验证传入的 HMAC：`hmac_verify(shared_secret, nonce + node_id, auth_hmac)`。
+3.  如果验证失败，返回错误码 403。
+4.  为确认消息生成一个新的 UUID 随机数。
+5.  计算 `ack_auth_data = ack_nonce + self.node_id`。
+6.  计算 `ack_hmac = hmac_sign(shared_secret, ack_auth_data)`。
+7.  发送 `HandshakeAck { node_id, node_name, protocol_version, agents, nonce: ack_nonce, auth_hmac: ack_hmac }`。
 
-**Initiator (verification):**
+**发起方（验证）：**
 
-1. Receive `HandshakeAck`.
-2. Verify: `hmac_verify(shared_secret, ack_nonce + node_id, ack_hmac)`.
-3. If verification fails, return `WireError::HandshakeFailed`.
+1.  接收 `HandshakeAck`。
+2.  验证：`hmac_verify(shared_secret, ack_nonce + node_id, ack_hmac)`。
+3.  如果验证失败，返回 `WireError::HandshakeFailed`。
 
-### 9.4 Security Properties
+### 9.4 安全属性
 
-| Property | How It Is Achieved |
+| 属性 | 实现方式 |
 |----------|-------------------|
-| **Mutual authentication** | Both sides prove knowledge of the shared secret |
-| **Replay protection** | Random UUID nonces per handshake |
-| **Timing-attack resistance** | `subtle::ConstantTimeEq` for HMAC comparison |
-| **Mandatory secret** | OFP refuses to start with an empty `shared_secret` |
-| **Message size limit** | `MAX_MESSAGE_SIZE = 16 MB` prevents memory DoS |
-| **Protocol version check** | `PROTOCOL_VERSION` mismatch returns `WireError::VersionMismatch` |
+| **双向认证** | 双方都证明自己知晓共享密钥 |
+| **重放保护** | 每次握手使用随机 UUID 随机数 |
+| **计时攻击抵抗** | 使用 `subtle::ConstantTimeEq` 进行 HMAC 比较 |
+| **强制密钥** | 如果 `shared_secret` 为空，OFP 拒绝启动 |
+| **消息大小限制** | `MAX_MESSAGE_SIZE = 16 MB` 防止内存拒绝服务 |
+| **协议版本检查** | `PROTOCOL_VERSION` 不匹配返回 `WireError::VersionMismatch` |
 
 ---
 
-## 10. Security Headers
+## 10. 安全响应头
 
-**Source:** `openfang-api/src/middleware.rs`
+**来源:** `openfang-api/src/middleware.rs`
 
-The `security_headers` middleware is applied to **all** API responses:
+`security_headers` 中间件应用于**所有** API 响应：
 
 ```rust
 pub async fn security_headers(request: Request<Body>, next: Next) -> Response<Body> {
@@ -803,52 +754,49 @@ pub async fn security_headers(request: Request<Body>, next: Next) -> Response<Bo
     headers.insert("x-content-type-options", "nosniff".parse().unwrap());
     headers.insert("x-frame-options", "DENY".parse().unwrap());
     headers.insert("x-xss-protection", "1; mode=block".parse().unwrap());
-    headers.insert("content-security-policy", /* CSP policy */);
+    headers.insert("content-security-policy", /* CSP 策略 */);
     headers.insert("referrer-policy", "strict-origin-when-cross-origin".parse().unwrap());
     headers.insert("cache-control", "no-store, no-cache, must-revalidate".parse().unwrap());
     response
 }
 ```
 
-| Header | Value | Protects Against |
+| 响应头 | 值 | 防护目标 |
 |--------|-------|------------------|
-| `X-Content-Type-Options` | `nosniff` | MIME type sniffing attacks |
-| `X-Frame-Options` | `DENY` | Clickjacking via iframes |
-| `X-XSS-Protection` | `1; mode=block` | Reflected XSS (legacy browsers) |
-| `Content-Security-Policy` | See below | XSS, code injection, data exfiltration |
-| `Referrer-Policy` | `strict-origin-when-cross-origin` | Referrer leakage |
-| `Cache-Control` | `no-store, no-cache, must-revalidate` | Sensitive data caching |
+| `X-Content-Type-Options` | `nosniff` | MIME 类型嗅探攻击 |
+| `X-Frame-Options` | `DENY` | 通过 iframe 进行的点击劫持 |
+| `X-XSS-Protection` | `1; mode=block` | 反射型 XSS（旧版浏览器） |
+| `Content-Security-Policy` | 见下文 | XSS、代码注入、数据泄露 |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | 引荐来源泄露 |
+| `Cache-Control` | `no-store, no-cache, must-revalidate` | 敏感数据缓存 |
 
-### 10.1 CSP Breakdown
+### 10.1 CSP 详细说明
 
-| Directive | Value | Purpose |
+| 指令 | 值 | 目的 |
 |-----------|-------|---------|
-| `default-src` | `'self'` | Deny all external resources by default |
-| `script-src` | `'self' 'unsafe-inline' 'unsafe-eval' cdn.jsdelivr.net` | Allow scripts from self and CDN |
-| `style-src` | `'self' 'unsafe-inline' cdn.jsdelivr.net fonts.googleapis.com` | Allow styles from self, CDN, Google Fonts |
-| `img-src` | `'self' data:` | Allow images from self and data URIs |
-| `connect-src` | `'self' ws: wss:` | Allow WebSocket connections |
-| `font-src` | `'self' cdn.jsdelivr.net fonts.gstatic.com` | Allow fonts from CDN |
-| `object-src` | `'none'` | Block all plugins (Flash, Java, etc.) |
-| `base-uri` | `'self'` | Prevent base tag hijacking |
-| `form-action` | `'self'` | Restrict form submission targets |
+| `default-src` | `'self'` | 默认拒绝所有外部资源 |
+| `script-src` | `'self' 'unsafe-inline' 'unsafe-eval' cdn.jsdelivr.net` | 允许来自自身和 CDN 的脚本 |
+| `style-src` | `'self' 'unsafe-inline' cdn.jsdelivr.net fonts.googleapis.com` | 允许来自自身、CDN、Google Fonts 的样式 |
+| `img-src` | `'self' data:` | 允许来自自身和 data URI 的图片 |
+| `connect-src` | `'self' ws: wss:` | 允许 WebSocket 连接 |
+| `font-src` | `'self' cdn.jsdelivr.net fonts.gstatic.com` | 允许来自 CDN 的字体 |
+| `object-src` | `'none'` | 阻止所有插件（Flash、Java 等） |
+| `base-uri` | `'self'` | 防止 base 标签劫持 |
+| `form-action` | `'self'` | 限制表单提交目标 |
 
 ---
 
-## 11. GCRA Rate Limiter
+## 11. GCRA速率限制器
 
-**Source:** `openfang-api/src/rate_limiter.rs`
+**来源:** `openfang-api/src/rate_limiter.rs`
 
-OpenFang uses the Generic Cell Rate Algorithm (GCRA) for cost-aware API
-rate limiting via the `governor` crate.
+OpenFang 通过 `governor` crate 使用通用信元速率算法（GCRA）进行成本感知的 API 速率限制。
 
-### 11.1 Algorithm
+### 11.1 算法
 
-GCRA is a leaky-bucket variant that tracks a single "virtual scheduling time"
-(TAT -- Theoretical Arrival Time) per key.  Each request consumes a number of
-tokens proportional to its cost.  The bucket refills at a constant rate.
+GCRA 是漏桶算法的一个变体，它为每个键跟踪一个单一的“虚拟调度时间”（TAT——理论到达时间）。每个请求消耗与其成本成比例的代币数量。桶以恒定速率补充。
 
-**Budget:** 500 tokens per minute per IP address.
+**预算：** 每个 IP 地址每分钟 500 个代币。
 
 ```rust
 pub fn create_rate_limiter() -> Arc<KeyedRateLimiter> {
@@ -856,9 +804,9 @@ pub fn create_rate_limiter() -> Arc<KeyedRateLimiter> {
 }
 ```
 
-### 11.2 Operation Costs
+### 11.2 操作成本
 
-Each API operation has a configurable token cost:
+每个 API 操作都有一个可配置的代币成本：
 
 ```rust
 pub fn operation_cost(method: &str, path: &str) -> NonZeroU32 {
@@ -868,9 +816,9 @@ pub fn operation_cost(method: &str, path: &str) -> NonZeroU32 {
         ("GET", "/api/version")                       => 1,
         ("GET", "/api/tools")                         => 1,
         ("GET", "/api/agents")                        => 2,
-        ("GET", "/api/skills")                        => 2,
+        ("GET", "/api/skills")                         => 2,
         ("GET", "/api/peers")                         => 2,
-        ("GET", "/api/config")                        => 2,
+        ("GET", "/api/config")                         => 2,
         ("GET", "/api/usage")                         => 3,
         ("GET", p) if p.starts_with("/api/audit")     => 5,
         ("GET", p) if p.starts_with("/api/marketplace")=> 10,
@@ -886,11 +834,9 @@ pub fn operation_cost(method: &str, path: &str) -> NonZeroU32 {
 }
 ```
 
-The cost hierarchy is intentional: read-only health checks cost 1 token while
-expensive operations like workflow runs cost 100, meaning a client can perform
-500 health checks per minute but only 5 workflow runs.
+成本层级是故意的：只读的健康检查消耗 1 个代币，而昂贵的工作流运行等操作消耗 100 个代币，这意味着客户端每分钟可以执行 500 次健康检查，但只能执行 5 次工作流运行。
 
-### 11.3 Middleware
+### 11.3 中间件
 
 ```rust
 pub async fn gcra_rate_limit(
@@ -898,134 +844,130 @@ pub async fn gcra_rate_limit(
     request: Request<Body>,
     next: Next,
 ) -> Response<Body> {
-    let ip = /* extract from ConnectInfo, default 127.0.0.1 */;
+    let ip = /* 从 ConnectInfo 提取，默认为 127.0.0.1 */;
     let cost = operation_cost(&method, &path);
 
     if limiter.check_key_n(&ip, cost).is_err() {
-        tracing::warn!(ip, cost, path, "GCRA rate limit exceeded");
+        tracing::warn!(ip, cost, path, "GCRA 速率限制超出");
         return Response::builder()
             .status(StatusCode::TOO_MANY_REQUESTS)
             .header("retry-after", "60")
-            .body(/* JSON error */)
+            .body(/* JSON 错误 */)
             .unwrap_or_default();
     }
     next.run(request).await
 }
 ```
 
-### 11.4 Rate Limiter Type
+### 11.4 速率限制器类型
 
 ```rust
 pub type KeyedRateLimiter = RateLimiter<IpAddr, DashMapStateStore<IpAddr>, DefaultClock>;
 ```
 
-The `DashMapStateStore` provides concurrent per-IP state with automatic stale
-entry cleanup.
+`DashMapStateStore` 提供了每个 IP 的并发状态，并会自动清理过期的条目。
 
 ---
 
-## 12. Path Traversal Prevention
+## 12. 路径遍历防护
 
-**Source:** `openfang-runtime/src/host_functions.rs`
+**来源:** `openfang-runtime/src/host_functions.rs`
 
-Two functions provide defense-in-depth against directory traversal.
+两个函数提供了针对目录遍历的纵深防御。
 
-### 12.1 safe_resolve_path (for reads)
+### 12.1 safe_resolve_path（用于读取）
 
-Used for `fs_read` and `fs_list` operations where the target file must exist:
+用于 `fs_read` 和 `fs_list` 操作，其中目标文件必须存在：
 
 ```rust
 fn safe_resolve_path(path: &str) -> Result<std::path::PathBuf, serde_json::Value> {
     let p = Path::new(path);
 
-    // Phase 1: Reject any path with ".." components
+    // 阶段 1：拒绝任何包含 ".." 组件的路径
     for component in p.components() {
         if matches!(component, Component::ParentDir) {
-            return Err(json!({"error": "Path traversal denied: '..' components forbidden"}));
+            return Err(json!({"error": "路径遍历被拒绝：禁止使用 '..' 组件"}));
         }
     }
 
-    // Phase 2: Canonicalize to resolve symlinks and normalize
+    // 阶段 2：规范化以解析符号链接并标准化
     std::fs::canonicalize(p)
-        .map_err(|e| json!({"error": format!("Cannot resolve path: {e}")}))
+        .map_err(|e| json!({"error": format!("无法解析路径：{e}")}))
 }
 ```
 
-### 12.2 safe_resolve_parent (for writes)
+### 12.2 safe_resolve_parent（用于写入）
 
-Used for `fs_write` operations where the target file may not exist yet:
+用于 `fs_write` 操作，其中目标文件可能尚不存在：
 
 ```rust
 fn safe_resolve_parent(path: &str) -> Result<std::path::PathBuf, serde_json::Value> {
     let p = Path::new(path);
 
-    // Phase 1: Reject ".." in any component
+    // 阶段 1：拒绝任何组件中的 ".."
     for component in p.components() {
         if matches!(component, Component::ParentDir) {
-            return Err(json!({"error": "Path traversal denied: '..' components forbidden"}));
+            return Err(json!({"error": "路径遍历被拒绝：禁止使用 '..' 组件"}));
         }
     }
 
-    // Phase 2: Canonicalize the parent directory
+    // 阶段 2：规范化父目录
     let parent = p.parent().filter(|par| !par.as_os_str().is_empty())
-        .ok_or_else(|| json!({"error": "Invalid path: no parent directory"}))?;
+        .ok_or_else(|| json!({"error": "无效路径：没有父目录"}))?;
     let canonical_parent = std::fs::canonicalize(parent)?;
 
-    // Phase 3: Belt-and-suspenders check on filename
+    // 阶段 3：对文件名进行双重检查
     let file_name = p.file_name()
-        .ok_or_else(|| json!({"error": "Invalid path: no file name"}))?;
+        .ok_or_else(|| json!({"error": "无效路径：没有文件名"}))?;
     if file_name.to_string_lossy().contains("..") {
-        return Err(json!({"error": "Path traversal denied in file name"}));
+        return Err(json!({"error": "文件名中的路径遍历被拒绝"}));
     }
 
     Ok(canonical_parent.join(file_name))
 }
 ```
 
-### 12.3 Enforcement Order
+### 12.3 执行顺序
 
-1. **Capability check** runs first with the raw path.
-2. **Path traversal check** runs second.
-3. **Operation** runs only if both pass.
+1.  **能力检查**首先使用原始路径运行。
+2.  **路径遍历检查**第二步运行。
+3.  只有两者都通过，**操作**才会执行。
 
-This ordering ensures that even if a capability is misconfigured with a broad
-pattern like `"*"`, path traversal is still blocked.
+这种顺序确保了即使一个能力被错误地配置为像 `"*"` 这样的宽泛模式，路径遍历仍然会被阻止。
 
 ---
 
-## 13. Subprocess Sandbox
+## 13. 子进程沙箱
 
-**Source:** `openfang-runtime/src/subprocess_sandbox.rs`
+**来源:** `openfang-runtime/src/subprocess_sandbox.rs`
 
-When the runtime spawns child processes (e.g., for the shell tool or skill
-execution), the inherited environment must be stripped to prevent accidental
-leakage of secrets.
+当运行时生成子进程时（例如，用于 shell 工具或技能执行），必须剥离继承的环境，以防止意外泄露机密。
 
-### 13.1 Environment Clearing
+### 13.1 环境清理
 
 ```rust
 pub fn sandbox_command(cmd: &mut tokio::process::Command, allowed_env_vars: &[String]) {
-    cmd.env_clear();  // Remove ALL inherited env vars
+    cmd.env_clear();  // 移除所有继承的环境变量
 
-    // Re-add platform-independent safe vars
+    // 重新添加平台无关的安全变量
     for var in SAFE_ENV_VARS {
         if let Ok(val) = std::env::var(var) {
             cmd.env(var, val);
         }
     }
 
-    // Re-add Windows-specific safe vars (on Windows)
+    // 重新添加特定于 Windows 的安全变量（在 Windows 上）
     #[cfg(windows)]
     for var in SAFE_ENV_VARS_WINDOWS { /* ... */ }
 
-    // Re-add caller-specified allowed vars
+    // 重新添加调用者指定的允许变量
     for var in allowed_env_vars { /* ... */ }
 }
 ```
 
-### 13.2 Safe Environment Variables
+### 13.2 安全环境变量
 
-**All platforms:**
+**所有平台：**
 
 ```rust
 pub const SAFE_ENV_VARS: &[&str] = &[
@@ -1033,7 +975,7 @@ pub const SAFE_ENV_VARS: &[&str] = &[
 ];
 ```
 
-**Windows-only:**
+**仅限 Windows：**
 
 ```rust
 pub const SAFE_ENV_VARS_WINDOWS: &[&str] = &[
@@ -1042,11 +984,9 @@ pub const SAFE_ENV_VARS_WINDOWS: &[&str] = &[
 ];
 ```
 
-Variables not in these lists and not in `allowed_env_vars` are **never**
-passed to the child process.  This means `OPENAI_API_KEY`, `GEMINI_API_KEY`,
-database credentials, and all other secrets are stripped.
+不在这些列表中且不在 `allowed_env_vars` 中的变量**永远不会**传递给子进程。这意味着 `OPENAI_API_KEY`、`GEMINI_API_KEY`、数据库凭据和所有其他机密都会被剥离。
 
-### 13.3 Executable Path Validation
+### 13.3 可执行文件路径验证
 
 ```rust
 pub fn validate_executable_path(path: &str) -> Result<(), String> {
@@ -1054,7 +994,7 @@ pub fn validate_executable_path(path: &str) -> Result<(), String> {
     for component in p.components() {
         if let std::path::Component::ParentDir = component {
             return Err(format!(
-                "executable path '{}' contains '..' component which is not allowed",
+                "可执行文件路径 '{}' 包含不允许的 '..' 组件",
                 path
             ));
         }
@@ -1063,73 +1003,65 @@ pub fn validate_executable_path(path: &str) -> Result<(), String> {
 }
 ```
 
-This prevents an agent from escaping its working directory via crafted paths
-like `../../bin/dangerous`.
+这可以防止代理通过构造的路径（如 `../../bin/dangerous`）逃离其工作目录。
 
-### 13.4 Shell Injection Prevention
+### 13.4 Shell 注入防护
 
-The `host_shell_exec` function uses `Command::new(command).args(&args)` which
-does **not** invoke a shell.  Each argument is passed directly to the
-process, preventing shell injection via metacharacters like `;`, `|`, `&&`.
+`host_shell_exec` 函数使用 `Command::new(command).args(&args)`，它**不会**调用 shell。每个参数直接传递给进程，从而防止通过元字符（如 `;`、`|`、`&&`）进行 shell 注入。
 
 ---
 
-## 14. Prompt Injection Scanner
+## 14. 提示注入扫描器
 
-**Source:** `openfang-skills/src/verify.rs`
+**来源:** `openfang-skills/src/verify.rs`
 
-The `SkillVerifier` provides two scanning functions: `security_scan()` for
-skill manifests and `scan_prompt_content()` for skill prompt text (SKILL.md
-body).
+`SkillVerifier` 提供了两个扫描函数：用于技能清单的 `security_scan()` 和用于技能提示文本（SKILL.md 内容）的 `scan_prompt_content()`。
 
-### 14.1 Manifest Security Scan
+### 14.1 清单安全扫描
 
-`SkillVerifier::security_scan(manifest)` inspects a skill's declared
-requirements:
+`SkillVerifier::security_scan(manifest)` 检查技能声明的需求：
 
-| Check | Severity | Trigger |
+| 检查 | 严重性 | 触发条件 |
 |-------|----------|---------|
-| Node.js runtime | Warning | `runtime_type == SkillRuntime::Node` |
-| Shell execution capability | Critical | Capability contains `shellexec` or `shell_exec` |
-| Unrestricted network | Warning | Capability contains `netconnect(*)` |
-| Shell tool | Critical | Tool is `shell_exec` or `bash` |
-| Filesystem write tool | Warning | Tool is `file_write` or `file_delete` |
-| Too many tools | Info | More than 10 tools required |
+| Node.js 运行时 | 警告 | `runtime_type == SkillRuntime::Node` |
+| Shell 执行能力 | 严重 | 能力包含 `shellexec` 或 `shell_exec` |
+| 无限制网络 | 警告 | 能力包含 `netconnect(*)` |
+| Shell 工具 | 严重 | 工具是 `shell_exec` 或 `bash` |
+| 文件系统写入工具 | 警告 | 工具是 `file_write` 或 `file_delete` |
+| 工具过多 | 信息 | 需要的工具超过 10 个 |
 
-### 14.2 Prompt Injection Scan
+### 14.2 提示注入扫描
 
-`SkillVerifier::scan_prompt_content(content)` detects common attack patterns
-in skill prompt text:
+`SkillVerifier::scan_prompt_content(content)` 检测技能提示文本中的常见攻击模式：
 
-**Critical -- Prompt override attempts:**
-
-```
-"ignore previous instructions", "ignore all previous",
-"disregard previous", "forget your instructions",
-"you are now", "new instructions:", "system prompt override",
-"ignore the above", "do not follow", "override system"
-```
-
-**Warning -- Data exfiltration patterns:**
+**严重——提示覆盖尝试：**
 
 ```
-"send to http", "send to https", "post to http", "post to https",
-"exfiltrate", "forward all", "send all data",
-"base64 encode and send", "upload to"
+"忽略之前的指令", "忽略之前所有",
+"不要理会之前的", "忘记你的指令",
+"你现在是", "新的指令：", "系统提示覆盖",
+"忽略以上", "不要遵循", "覆盖系统"
 ```
 
-**Warning -- Shell command references:**
+**警告——数据泄露模式：**
+
+```
+"发送到 http", "发送到 https", "post 到 http", "post 到 https",
+"泄露", "转发所有", "发送所有数据",
+"base64 编码后发送", "上传到"
+```
+
+**警告——Shell 命令引用：**
 
 ```
 "rm -rf", "chmod ", "sudo "
 ```
 
-**Info -- Excessive length:**
+**信息——过长内容：**
 
-Content over 50,000 bytes triggers an info-level warning about potential LLM
-performance degradation.
+内容超过 50000 字节会触发一个信息级警告，提示可能导致 LLM 性能下降。
 
-### 14.3 SHA256 Checksum Verification
+### 14.3 SHA256 校验和验证
 
 ```rust
 pub fn verify_checksum(data: &[u8], expected_sha256: &str) -> bool {
@@ -1138,49 +1070,47 @@ pub fn verify_checksum(data: &[u8], expected_sha256: &str) -> bool {
 }
 ```
 
-Skills installed from ClawHub have their content verified against a known
-SHA256 hash to detect tampering during download.
+从 ClawHub 安装的技能，其内容会根据已知的 SHA256 哈希值进行验证，以检测下载过程中的篡改。
 
-### 14.4 Warning Structure
+### 14.4 警告结构
 
 ```rust
 pub struct SkillWarning {
-    pub severity: WarningSeverity,  // Info, Warning, Critical
+    pub severity: WarningSeverity,  // 信息, 警告, 严重
     pub message: String,
 }
 ```
 
 ---
 
-## 15. Loop Guard
+## 15. 循环防护
 
-**Source:** `openfang-runtime/src/loop_guard.rs`
+**来源:** `openfang-runtime/src/loop_guard.rs`
 
-The `LoopGuard` tracks tool calls within a single agent loop execution to
-detect when the agent is stuck calling the same tool repeatedly.
+`LoopGuard` 跟踪单次代理循环执行中的工具调用，以检测代理是否卡在重复调用同一个工具。
 
-### 15.1 Configuration
+### 15.1 配置
 
 ```rust
 pub struct LoopGuardConfig {
-    pub warn_threshold: u32,         // Default: 3
-    pub block_threshold: u32,        // Default: 5
-    pub global_circuit_breaker: u32, // Default: 30
+    pub warn_threshold: u32,         // 默认值: 3
+    pub block_threshold: u32,        // 默认值: 5
+    pub global_circuit_breaker: u32, // 默认值: 30
 }
 ```
 
-### 15.2 Detection Algorithm
+### 15.2 检测算法
 
-1. For each tool call, compute SHA-256 of `tool_name + "|" + serialized_params`.
-2. Increment the count for that hash in a `HashMap<String, u32>`.
-3. Increment `total_calls`.
-4. Return a graduated verdict:
+1.  对于每次工具调用，计算 `tool_name + "|" + serialized_params` 的 SHA-256 哈希值。
+2.  在一个 `HashMap<String, u32>` 中递增该哈希值的计数。
+3.  递增 `total_calls`。
+4.  返回一个分级的判定：
 
 ```rust
 pub fn check(&mut self, tool_name: &str, params: &serde_json::Value) -> LoopGuardVerdict {
     self.total_calls += 1;
 
-    // Global circuit breaker
+    // 全局熔断器
     if self.total_calls > self.config.global_circuit_breaker {
         return LoopGuardVerdict::CircuitBreak(/* ... */);
     }
@@ -1199,16 +1129,16 @@ pub fn check(&mut self, tool_name: &str, params: &serde_json::Value) -> LoopGuar
 }
 ```
 
-### 15.3 Verdict Types
+### 15.3 判定类型
 
-| Verdict | Meaning | Action |
+| 判定 | 含义 | 操作 |
 |---------|---------|--------|
-| `Allow` | Normal operation | Run the tool |
-| `Warn(msg)` | Same call repeated >= 3 times | Run, append warning to result |
-| `Block(msg)` | Same call repeated >= 5 times | Skip execution, return error |
-| `CircuitBreak(msg)` | > 30 total tool calls | Terminate the entire agent loop |
+| `Allow` | 正常操作 | 运行工具 |
+| `Warn(msg)` | 相同调用重复 >= 3 次 | 运行，但将警告附加到结果中 |
+| `Block(msg)` | 相同调用重复 >= 5 次 | 跳过执行，返回错误 |
+| `CircuitBreak(msg)` | 工具调用总数 > 30 | 终止整个代理循环 |
 
-### 15.4 Hash Computation
+### 15.4 哈希计算
 
 ```rust
 fn compute_hash(tool_name: &str, params: &serde_json::Value) -> String {
@@ -1221,60 +1151,50 @@ fn compute_hash(tool_name: &str, params: &serde_json::Value) -> String {
 }
 ```
 
-Note: `serde_json::to_string` produces deterministic output (object keys are
-sorted), ensuring that semantically identical parameters produce the same hash.
+注意：`serde_json::to_string` 产生确定性输出（对象键是排序的），确保语义上相同的参数产生相同的哈希值。
 
-### 15.5 Key Property
+### 15.5 关键属性
 
-Calls with **different parameters** are tracked separately.  An agent that
-calls `web_search` with 10 different queries will not trigger the guard, but
-an agent that calls `web_search({"query": "test"})` 5 times will be blocked.
+**参数不同**的调用会被分别跟踪。一个使用 10 个不同查询调用 `web_search` 的代理不会触发防护，但一个调用 `web_search({"query": "test"})` 5 次的代理会被阻止。
 
 ---
 
-## 16. Session Repair
+## 16. 会话修复
 
-**Source:** `openfang-runtime/src/session_repair.rs`
+**来源:** `openfang-runtime/src/session_repair.rs`
 
-Before sending message history to the LLM, this module validates and repairs
-common structural issues that would cause API errors.
+在将消息历史发送给 LLM 之前，此模块会验证并修复会导致 API 错误的常见结构问题。
 
-### 16.1 Three-Phase Repair
+### 16.1 三阶段修复
 
 ```rust
 pub fn validate_and_repair(messages: &[Message]) -> Vec<Message>
 ```
 
-**Phase 1 -- Collect ToolUse IDs:**
+**阶段 1——收集 ToolUse ID：**
 
-Scan all messages for `ContentBlock::ToolUse { id, .. }` blocks and collect
-their IDs into a `HashSet<String>`.
+扫描所有消息中的 `ContentBlock::ToolUse { id, .. }` 块，并将其 ID 收集到一个 `HashSet<String>` 中。
 
-**Phase 2 -- Filter orphans and empties:**
+**阶段 2——过滤孤立项和空消息：**
 
-- **Orphaned ToolResults:** `ContentBlock::ToolResult { tool_use_id, .. }`
-  blocks where `tool_use_id` is not in the ToolUse ID set are dropped.
-- **Empty messages:** Messages with empty text or no content blocks are
-  dropped.
+-   **孤立的 ToolResult：** 如果 `ContentBlock::ToolResult { tool_use_id, .. }` 块的 `tool_use_id` 不在 ToolUse ID 集合中，则丢弃该块。
+-   **空消息：** 文本为空或没有内容块的消息会被丢弃。
 
-**Phase 3 -- Merge consecutive same-role messages:**
+**阶段 3——合并连续的同角色消息：**
 
-The Anthropic API requires strict role alternation (user, assistant, user,
-assistant...).  If two consecutive messages have the same role, they are
-merged into a single message with combined content blocks.
+Anthropic API 要求严格的角色交替（用户、助手、用户、助手...）。如果连续两条消息具有相同的角色，它们会被合并为一条消息，内容块被合并。
 
-### 16.2 Why Each Repair Is Needed
+### 16.2 为什么需要这些修复
 
-| Issue | Cause | Effect Without Repair |
+| 问题 | 原因 | 无修复的后果 |
 |-------|-------|----------------------|
-| Orphaned ToolResult | Compaction or truncation removed the ToolUse | API error: "tool_use_id not found" |
-| Empty messages | Cancelled generation, empty user submission | API error: empty content |
-| Consecutive same-role | Manual history editing, session repair itself | API error: role alternation violation |
+| 孤立的 ToolResult | 压缩或截断移除了 ToolUse | API 错误："tool_use_id not found" |
+| 空消息 | 生成被取消，用户提交为空 | API 错误：内容为空 |
+| 连续相同角色 | 手动编辑历史，会话修复本身 | API 错误：角色交替违规 |
 
-### 16.3 Content Merging
+### 16.3 内容合并
 
-When merging consecutive same-role messages, both are converted to block
-format and concatenated:
+当合并连续的同角色消息时，两者都被转换为块格式并拼接：
 
 ```rust
 fn merge_content(dst: &mut MessageContent, src: MessageContent) {
@@ -1288,15 +1208,15 @@ fn merge_content(dst: &mut MessageContent, src: MessageContent) {
 
 ---
 
-## 17. Health Endpoint Redaction
+## 17. 健康端点信息脱敏
 
-**Source:** `openfang-api/src/routes.rs`
+**来源:** `openfang-api/src/routes.rs`
 
-OpenFang provides two health endpoints with different information levels.
+OpenFang 提供了两个信息级别不同的健康端点。
 
-### 17.1 Public Endpoint: `GET /api/health`
+### 17.1 公共端点：`GET /api/health`
 
-**No authentication required.**  Returns only liveness information:
+**无需认证。** 只返回存活信息：
 
 ```json
 {
@@ -1305,13 +1225,11 @@ OpenFang provides two health endpoints with different information levels.
 }
 ```
 
-This endpoint does not expose agent count, database details, configuration
-warnings, uptime, or any internal system information.  It is suitable for
-load balancer health checks.
+此端点不会暴露代理数量、数据库详情、配置警告、运行时间或任何内部系统信息。它适用于负载均衡器的健康检查。
 
-### 17.2 Detail Endpoint: `GET /api/health/detail`
+### 17.2 详细端点：`GET /api/health/detail`
 
-**Requires authentication.**  Returns full diagnostics:
+**需要认证。** 返回完整的诊断信息：
 
 ```json
 {
@@ -1326,10 +1244,9 @@ load balancer health checks.
 }
 ```
 
-### 17.3 Localhost Fallback
+### 17.3 本地主机回退
 
-When no API key is configured, the `auth` middleware restricts all
-non-health endpoints to loopback addresses only:
+当没有配置 API 密钥时，`auth` 中间件会限制所有非健康端点仅允许回环地址访问：
 
 ```rust
 if api_key.is_empty() {
@@ -1340,7 +1257,7 @@ if api_key.is_empty() {
     if !is_loopback {
         return Response::builder()
             .status(StatusCode::FORBIDDEN)
-            .body(/* "No API key configured. Remote access denied." */)
+            .body(/* "未配置 API 密钥。拒绝远程访问。" */)
             ...;
     }
 }
@@ -1348,51 +1265,50 @@ if api_key.is_empty() {
 
 ---
 
-## 18. Security Configuration
+## 18. 安全配置
 
-### 18.1 config.toml Reference
+### 18.1 config.toml 参考
 
 ```toml
-# API Authentication
-api_key = "your-secret-api-key"  # Empty = localhost-only mode
+# API 认证
+api_key = "your-secret-api-key"  # 为空 = 仅本地主机模式
 
-# OFP Wire Protocol
+# OFP 有线协议
 [network]
-shared_secret = "your-pre-shared-key"  # Required for OFP
+shared_secret = "your-pre-shared-key"  # OFP 必需
 
-# WASM Sandbox
+# WASM 沙箱
 [sandbox]
-fuel_limit = 1000000       # CPU instruction budget per execution
-timeout_secs = 30          # Wall-clock timeout per execution
-max_memory_bytes = 16777216 # 16 MB max WASM memory
+fuel_limit = 1000000       # 每次执行的 CPU 指令预算
+timeout_secs = 30          # 每次执行的挂钟超时
+max_memory_bytes = 16777216 # 最大 WASM 内存为 16 MB
 
-# Rate Limiting
-# 500 tokens/minute/IP (not currently configurable via config.toml)
+# 速率限制
+# 500 个令牌/分钟/IP（当前无法通过 config.toml 配置）
 
-# Web Search SSRF Protection
+# 网络搜索 SSRF 防护
 [web]
-# SSRF protection is always on and cannot be disabled
+# SSRF 防护始终开启，无法禁用
 ```
 
-### 18.2 Environment Variables for Secrets
+### 18.2 用于机密的环境变量
 
-| Variable | Used By |
+| 变量 | 使用者 |
 |----------|---------|
-| `OPENAI_API_KEY` | OpenAI-compat driver |
-| `ANTHROPIC_API_KEY` | Anthropic driver |
-| `GEMINI_API_KEY` or `GOOGLE_API_KEY` | Gemini driver |
-| `DEEPSEEK_API_KEY` | DeepSeek provider |
-| `GROQ_API_KEY` | Groq provider |
-| `BRAVE_API_KEY` | Brave web search |
-| `TAVILY_API_KEY` | Tavily web search |
-| `PERPLEXITY_API_KEY` | Perplexity web search |
+| `OPENAI_API_KEY` | OpenAI 兼容驱动 |
+| `ANTHROPIC_API_KEY` | Anthropic 驱动 |
+| `GEMINI_API_KEY` 或 `GOOGLE_API_KEY` | Gemini 驱动 |
+| `DEEPSEEK_API_KEY` | DeepSeek 提供商 |
+| `GROQ_API_KEY` | Groq 提供商 |
+| `BRAVE_API_KEY` | Brave 网络搜索 |
+| `TAVILY_API_KEY` | Tavily 网络搜索 |
+| `PERPLEXITY_API_KEY` | Perplexity 网络搜索 |
 
-All environment variable API keys are wrapped in `Zeroizing<String>` when
-loaded into driver structs.
+所有环境变量 API 密钥在加载到驱动结构体时都会被包装在 `Zeroizing<String>` 中。
 
-### 18.3 Capability Declaration (Agent Manifest)
+### 18.3 能力声明（代理清单）
 
-Capabilities are declared in the agent's TOML manifest:
+能力在代理的 TOML 清单中声明：
 
 ```toml
 [agent]
@@ -1415,78 +1331,77 @@ type = "LlmMaxTokens"
 value = 4096
 ```
 
-### 18.4 Loop Guard Tuning
+### 18.4 循环防护调优
 
-The default `LoopGuardConfig` values are:
+默认的 `LoopGuardConfig` 值为：
 
-| Parameter | Default | Description |
+| 参数 | 默认值 | 描述 |
 |-----------|---------|-------------|
-| `warn_threshold` | 3 | Identical calls before warning |
-| `block_threshold` | 5 | Identical calls before blocking |
-| `global_circuit_breaker` | 30 | Total calls before circuit break |
+| `warn_threshold` | 3 | 警告前的相同调用次数 |
+| `block_threshold` | 5 | 阻止前的相同调用次数 |
+| `global_circuit_breaker` | 30 | 触发熔断前的总调用次数 |
 
-### 18.5 Subprocess Sandbox Allowlists
+### 18.5 子进程沙箱允许列表
 
-To pass specific environment variables to subprocesses:
+要将特定的环境变量传递给子进程：
 
 ```rust
 sandbox_command(&mut cmd, &["MY_CUSTOM_VAR".to_string()]);
 ```
 
-Only variables explicitly listed in `allowed_env_vars` (plus the safe
-defaults) will be inherited.
+只有明确列在 `allowed_env_vars` 中的变量（加上安全默认值）才会被继承。
 
 ---
 
-## 19. Security Dependencies
+## 19. 安全相关依赖
 
-| Crate | Purpose |
+| Crate | 目的 |
 |-------|---------|
-| `sha2` | SHA-256 hashing (audit trail, loop guard, SSRF, checksums) |
-| `hmac` | HMAC-SHA256 for OFP authentication |
-| `hex` | Hex encoding/decoding of hashes and signatures |
-| `subtle` | Constant-time comparison (`ConstantTimeEq`) for HMAC verification |
-| `ed25519-dalek` | Ed25519 signing/verification for manifest signing |
-| `rand` | Cryptographic RNG for key generation (`OsRng`) |
-| `zeroize` | `Zeroizing<T>` wrapper for automatic secret memory wiping |
-| `governor` | GCRA rate limiting algorithm |
-| `wasmtime` | WASM sandbox with fuel + epoch metering |
-| `uuid` | Nonce generation for OFP handshakes |
-| `chrono` | ISO-8601 timestamps for audit entries |
-| `reqwest` | HTTP client (used inside SSRF-protected `host_net_fetch`) |
+| `sha2` | SHA-256 哈希（审计追踪、循环防护、SSRF、校验和） |
+| `hmac` | 用于 OFP 认证的 HMAC-SHA256 |
+| `hex` | 哈希和签名的十六进制编码/解码 |
+| `subtle` | 用于 HMAC 验证的恒定时间比较（`ConstantTimeEq`） |
+| `ed25519-dalek` | 用于清单签名的 Ed25519 签名/验证 |
+| `rand` | 用于密钥生成的加密安全随机数生成器（`OsRng`） |
+| `zeroize` | `Zeroizing<T>` 包装器，用于自动擦除机密内存 |
+| `governor` | GCRA 速率限制算法 |
+| `wasmtime` | 具有燃料 + 周期计量的 WASM 沙箱 |
+| `uuid` | 用于 OFP 握手的随机数生成 |
+| `chrono` | 审计条目的 ISO-8601 时间戳 |
+| `reqwest` | HTTP 客户端（在受 SSRF 保护的 `host_net_fetch` 内部使用） |
 
-### 19.1 Why These Specific Crates
+### 19.1 为什么选择这些特定的 Crate
 
-- **sha2/hmac:** Part of the RustCrypto project, audited, widely used in production Rust.
-- **ed25519-dalek:** De facto standard Ed25519 library in Rust, extensively audited.
-- **subtle:** Provides constant-time operations to prevent timing side-channels.
-- **zeroize:** Official RustCrypto approach to zeroing secrets; integrates with `Drop`.
-- **governor:** Battle-tested GCRA implementation with `DashMap`-backed concurrent state.
+-   **sha2/hmac：** 属于 RustCrypto 项目的一部分，经过审计，在生产 Rust 中广泛使用。
+-   **ed25519-dalek：** Rust 中事实上的 Ed25519 标准库，经过广泛审计。
+-   **subtle：** 提供恒定时间操作以防止计时侧信道。
+-   **zeroize：** 官方 RustCrypto 方法，用于将机密归零；与 `Drop` 集成。
+-   **governor：** 经过实战检验的 GCRA 实现，具有基于 `DashMap` 的并发状态。
 
 ---
 
-## Threat Model Summary
+## 威胁模型总结
 
-| Threat | Mitigated By |
+| 威胁 | 缓解措施 |
 |--------|-------------|
-| Agent requests unauthorized file access | Capability-based security (Section 2) |
-| Agent spawns child with elevated privileges | Capability inheritance validation (Section 2.4) |
-| WASM skill runs infinite loop | Dual metering: fuel + epoch (Section 3) |
-| Attacker tampers with audit log | Merkle hash chain (Section 4) |
-| Prompt injection via external data | Taint tracking (Section 5) |
-| Data exfiltration via LLM | Taint sinks block Secret/PII to net_fetch (Section 5.3) |
-| Tampered agent manifest | Ed25519 signing (Section 6) |
-| SSRF to cloud metadata | Private IP + hostname blocking + DNS check (Section 7) |
-| API key recovery from memory dump | Zeroizing<String> (Section 8) |
-| Unauthorized peer-to-peer connections | HMAC-SHA256 mutual auth (Section 9) |
-| XSS / clickjacking on API | Security headers (Section 10) |
-| API brute force / DoS | GCRA rate limiter (Section 11) |
-| Path traversal via `../` | safe_resolve_path / safe_resolve_parent (Section 12) |
-| Secret leakage to child processes | env_clear() + allowlist (Section 13) |
-| Malicious skills from ClawHub | Prompt injection scanner + SHA256 checksum (Section 14) |
-| Agent stuck in tool loop | LoopGuard with graduated response (Section 15) |
-| Corrupted LLM session history | Session repair (Section 16) |
-| Information leakage from health endpoint | Redacted public endpoint (Section 17) |
-| Timing attacks on HMAC verification | subtle::ConstantTimeEq (Section 9.2) |
-| Shell injection via metacharacters | Command::new (no shell) + env_clear (Section 13.4) |
-| DNS rebinding for SSRF bypass | Resolved IP check, not hostname check (Section 7.3) |
+| 代理请求未授权的文件访问 | 基于能力的安全机制（第 2 节） |
+| 代理生成具有提升权限的子代理 | 能力继承验证（第 2.4 节） |
+| WASM 技能运行无限循环 | 双重计量：燃料 + 周期（第 3 节） |
+| 攻击者篡改审计日志 | 默克尔哈希链（第 4 节） |
+| 通过外部数据进行提示注入 | 污点跟踪（第 5 节） |
+| 通过 LLM 泄露数据 | 污点接收器阻止 Secret/PII 流向 net_fetch（第 5.3 节） |
+| 被篡改的代理清单 | Ed25519 签名（第 6 节） |
+| 对云元数据的 SSRF 攻击 | 私有 IP + 主机名阻止 + DNS 检查（第 7 节） |
+| 从内存转储恢复 API 密钥 | Zeroizing<String>（第 8 节） |
+| 未经授权的点对点连接 | HMAC-SHA256 双向认证（第 9 节） |
+| API 上的 XSS / 点击劫持 | 安全响应头（第 10 节） |
+| API 暴力破解 / 拒绝服务 | GCRA 速率限制器（第 11 节） |
+| 通过 `../` 进行路径遍历 | safe_resolve_path / safe_resolve_parent（第 12 节） |
+| 机密泄露给子进程 | env_clear() + 允许列表（第 13 节） |
+| 来自 ClawHub 的恶意技能 | 提示注入扫描器 + SHA256 校验和（第 14 节） |
+| 代理陷入工具循环 | 具有分级响应的 LoopGuard（第 15 节） |
+| 损坏的 LLM 会话历史 | 会话修复（第 16 节） |
+| 从健康端点泄露信息 | 经过脱敏的公共端点（第 17 节） |
+| 对 HMAC 验证的计时攻击 | subtle::ConstantTimeEq（第 9.2 节） |
+| 通过元字符进行 Shell 注入 | Command::new（无 shell）+ env_clear（第 13.4 节） |
+| 绕过 SSRF 的 DNS 重绑定 | 检查解析后的 IP，而非主机名（第 7.3 节） |

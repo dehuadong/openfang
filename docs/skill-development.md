@@ -1,107 +1,107 @@
-# Skill Development
+# 技能开发
 
-Skills are pluggable tool bundles that extend agent capabilities in OpenFang. A skill packages one or more tools with their implementation, letting agents do things that built-in tools do not cover. This guide covers skill creation, the manifest format, Python and WASM runtimes, publishing to FangHub, and CLI management.
+技能是可插拔的工具包，用于扩展OpenFang中代理的能力。一个技能封装了一个或多个工具及其实现，让代理能够执行内置工具无法覆盖的操作。本指南涵盖技能创建、清单格式、Python和WASM运行时、发布到FangHub以及CLI管理。
 
-## Table of Contents
+## 目录
 
-- [Overview](#overview)
-- [Skill Format](#skill-format)
-- [Python Skills](#python-skills)
-- [WASM Skills](#wasm-skills)
-- [Skill Requirements](#skill-requirements)
-- [Installing Skills](#installing-skills)
-- [Publishing to FangHub](#publishing-to-fanghub)
-- [CLI Commands](#cli-commands)
-- [OpenClaw Compatibility](#openclaw-compatibility)
-- [Best Practices](#best-practices)
+- [概述](#概述)
+- [技能格式](#技能格式)
+- [Python技能](#python技能)
+- [WASM技能](#wasm技能)
+- [技能需求](#技能需求)
+- [安装技能](#安装技能)
+- [发布到FangHub](#发布到fanghub)
+- [CLI命令](#cli命令)
+- [OpenClaw兼容性](#openclaw兼容性)
+- [最佳实践](#最佳实践)
 
 ---
 
-## Overview
+## 概述
 
-A skill consists of:
+一个技能包含：
 
-1. A **manifest** (`skill.toml` or `SKILL.md`) that declares metadata, runtime type, provided tools, and requirements.
-2. An **entry point** (Python script, WASM module, Node.js module, or prompt-only Markdown) that implements the tool logic.
+1. 一个**清单文件**（`skill.toml` 或 `SKILL.md`），声明元数据、运行时类型、提供的工具和需求。
+2. 一个**入口点**（Python脚本、WASM模块、Node.js模块或纯提示词的Markdown），实现工具逻辑。
 
-Skills are installed to `~/.openfang/skills/` and made available to agents through the skill registry. OpenFang ships with **60 bundled skills** that are compiled into the binary and available immediately.
+技能安装到 `~/.openfang/skills/`，并通过技能注册表供代理使用。OpenFang内置了 **60个预打包技能**，这些技能已编译到二进制文件中，可立即使用。
 
-### Supported Runtimes
+### 支持的运行时
 
-| Runtime | Language | Sandboxed | Notes |
+| 运行时 | 语言 | 沙箱 | 说明 |
 |---------|----------|-----------|-------|
-| `python` | Python 3.8+ | No (subprocess with `env_clear()`) | Easiest to write. Uses stdin/stdout JSON protocol. |
-| `wasm` | Rust, C, Go, etc. | Yes (Wasmtime dual metering) | Fully sandboxed. Best for security-sensitive tools. |
-| `node` | JavaScript/TypeScript | No (subprocess) | OpenClaw compatibility. |
-| `prompt_only` | Markdown | N/A | Expert knowledge injected into system prompt. No code execution. |
-| `builtin` | Rust | N/A | Compiled into the binary. For core tools only. |
+| `python` | Python 3.8以上 | 无（子进程，使用 `env_clear()`） | 最容易编写。使用标准输入/输出的JSON协议通信。 |
+| `wasm` | Rust、C、Go等 | 是（Wasmtime双重计量） | 完全沙箱化。最适合安全敏感型工具。 |
+| `node` | JavaScript/TypeScript | 无（子进程） | 用于OpenClaw兼容性。 |
+| `prompt_only` | Markdown | 不适用 | 专家知识注入到系统提示词中。不执行代码。 |
+| `builtin` | Rust | 不适用 | 编译到二进制文件中。仅用于核心工具。 |
 
-### 60 Bundled Skills
+### 60个预打包技能
 
-OpenFang includes 60 expert knowledge skills compiled into the binary (no installation needed):
+OpenFang包含60个专家知识技能，已编译到二进制文件中（无需安装）：
 
-| Category | Skills |
+| 类别 | 技能 |
 |----------|--------|
-| DevOps & Infra | `ci-cd`, `ansible`, `prometheus`, `nginx`, `kubernetes`, `terraform`, `helm`, `docker`, `sysadmin`, `shell-scripting`, `linux-networking` |
-| Cloud | `aws`, `gcp`, `azure` |
-| Languages | `rust-expert`, `python-expert`, `typescript-expert`, `golang-expert` |
-| Frontend | `react-expert`, `nextjs-expert`, `css-expert` |
-| Databases | `postgres-expert`, `redis-expert`, `sqlite-expert`, `mongodb`, `elasticsearch`, `sql-analyst` |
-| APIs & Web | `graphql-expert`, `openapi-expert`, `api-tester`, `oauth-expert` |
-| AI/ML | `ml-engineer`, `llm-finetuning`, `vector-db`, `prompt-engineer` |
-| Security | `security-audit`, `crypto-expert`, `compliance` |
-| Dev Tools | `github`, `git-expert`, `jira`, `linear-tools`, `sentry`, `code-reviewer`, `regex-expert` |
-| Writing | `technical-writer`, `writing-coach`, `email-writer`, `presentation` |
-| Data | `data-analyst`, `data-pipeline` |
-| Collaboration | `slack-tools`, `notion`, `confluence`, `figma-expert` |
-| Career | `interview-prep`, `project-manager` |
-| Advanced | `wasm-expert`, `pdf-reader`, `web-search` |
+| 开发运维与基础设施 | `ci-cd`、`ansible`、`prometheus`、`nginx`、`kubernetes`、`terraform`、`helm`、`docker`、`sysadmin`、`shell-scripting`、`linux-networking` |
+| 云服务 | `aws`、`gcp`、`azure` |
+| 编程语言 | `rust-expert`、`python-expert`、`typescript-expert`、`golang-expert` |
+| 前端开发 | `react-expert`、`nextjs-expert`、`css-expert` |
+| 数据库 | `postgres-expert`、`redis-expert`、`sqlite-expert`、`mongodb`、`elasticsearch`、`sql-analyst` |
+| API与网络 | `graphql-expert`、`openapi-expert`、`api-tester`、`oauth-expert` |
+| 人工智能/机器学习 | `ml-engineer`、`llm-finetuning`、`vector-db`、`prompt-engineer` |
+| 安全 | `security-audit`、`crypto-expert`、`compliance` |
+| 开发工具 | `github`、`git-expert`、`jira`、`linear-tools`、`sentry`、`code-reviewer`、`regex-expert` |
+| 写作 | `technical-writer`、`writing-coach`、`email-writer`、`presentation` |
+| 数据 | `data-analyst`、`data-pipeline` |
+| 协作 | `slack-tools`、`notion`、`confluence`、`figma-expert` |
+| 职业发展 | `interview-prep`、`project-manager` |
+| 高级 | `wasm-expert`、`pdf-reader`、`web-search` |
 
-These are `prompt_only` skills using the SKILL.md format -- expert knowledge that gets injected into the agent's system prompt.
+这些是使用SKILL.md格式的`prompt_only`技能——即注入到代理系统提示词中的专家知识。
 
-### SKILL.md Format
+### SKILL.md格式
 
-The SKILL.md format (also used by OpenClaw) uses YAML frontmatter and a Markdown body:
+SKILL.md格式（OpenClaw也使用）包含YAML前置元数据和Markdown正文：
 
 ```markdown
 ---
 name: rust-expert
-description: Expert Rust programming knowledge
+description: Rust编程专家知识
 ---
 
-# Rust Expert
+# Rust专家
 
-## Key Principles
-- Ownership and borrowing rules...
-- Lifetime annotations...
+## 关键原则
+- 所有权和借用规则...
+- 生命周期标注...
 
-## Common Patterns
+## 常见模式
 ...
 ```
 
-SKILL.md files are automatically parsed and converted to `prompt_only` skills. All SKILL.md files pass through an automated **prompt injection scanner** that detects override attempts, data exfiltration patterns, and shell references before inclusion.
+SKILL.md文件会被自动解析并转换为`prompt_only`技能。所有SKILL.md文件在被包含前，都会经过自动化**提示词注入扫描器**的检查，该扫描器会检测提示词覆盖尝试、数据外泄模式和shell引用。
 
 ---
 
-## Skill Format
+## 技能格式
 
-### Directory Structure
+### 目录结构
 
 ```
 my-skill/
-  skill.toml          # Manifest (required)
+  skill.toml          # 清单文件（必需）
   src/
-    main.py           # Entry point (for Python skills)
-  README.md           # Optional documentation
+    main.py           # 入口点（适用于Python技能）
+  README.md           # 可选文档
 ```
 
-### Manifest (skill.toml)
+### 清单文件 (skill.toml)
 
 ```toml
 [skill]
 name = "web-summarizer"
 version = "0.1.0"
-description = "Summarizes any web page into bullet points"
+description = "将任意网页总结为要点"
 author = "openfang-community"
 license = "MIT"
 tags = ["web", "summarizer", "research"]
@@ -112,12 +112,12 @@ entry = "src/main.py"
 
 [[tools.provided]]
 name = "summarize_url"
-description = "Fetch a URL and return a concise bullet-point summary"
-input_schema = { type = "object", properties = { url = { type = "string", description = "The URL to summarize" } }, required = ["url"] }
+description = "获取URL并返回简洁的要点总结"
+input_schema = { type = "object", properties = { url = { type = "string", description = "需要总结的URL" } }, required = ["url"] }
 
 [[tools.provided]]
 name = "extract_links"
-description = "Extract all links from a web page"
+description = "从网页中提取所有链接"
 input_schema = { type = "object", properties = { url = { type = "string" } }, required = ["url"] }
 
 [requirements]
@@ -125,52 +125,52 @@ tools = ["web_fetch"]
 capabilities = ["NetConnect(*)"]
 ```
 
-### Manifest Sections
+### 清单文件各部分说明
 
-#### [skill] -- Metadata
+#### [skill] -- 元数据
 
-| Field | Type | Required | Description |
+| 字段 | 类型 | 必需 | 说明 |
 |-------|------|----------|-------------|
-| `name` | string | Yes | Unique skill name (used as install directory name) |
-| `version` | string | No | Semantic version (default: `"0.1.0"`) |
-| `description` | string | No | Human-readable description |
-| `author` | string | No | Author name or organization |
-| `license` | string | No | License identifier (e.g., `"MIT"`, `"Apache-2.0"`) |
-| `tags` | array | No | Tags for discovery on FangHub |
+| `name` | 字符串 | 是 | 唯一的技能名称（用作安装目录名） |
+| `version` | 字符串 | 否 | 语义化版本号（默认值：`"0.1.0"`） |
+| `description` | 字符串 | 否 | 人类可读的描述 |
+| `author` | 字符串 | 否 | 作者姓名或组织 |
+| `license` | 字符串 | 否 | 许可证标识符（例如 `"MIT"`、`"Apache-2.0"`） |
+| `tags` | 数组 | 否 | 用于在FangHub上发现的标签 |
 
-#### [runtime] -- Execution Configuration
+#### [runtime] -- 执行配置
 
-| Field | Type | Required | Description |
+| 字段 | 类型 | 必需 | 说明 |
 |-------|------|----------|-------------|
-| `type` | string | Yes | `"python"`, `"wasm"`, `"node"`, or `"builtin"` |
-| `entry` | string | Yes | Relative path to the entry point file |
+| `type` | 字符串 | 是 | `"python"`、`"wasm"`、`"node"` 或 `"builtin"` |
+| `entry` | 字符串 | 是 | 入口点文件的相对路径 |
 
-#### [[tools.provided]] -- Tool Definitions
+#### [[tools.provided]] -- 工具定义
 
-Each `[[tools.provided]]` entry defines one tool that the skill provides:
+每个 `[[tools.provided]]` 条目定义一个技能提供的工具：
 
-| Field | Type | Required | Description |
+| 字段 | 类型 | 必需 | 说明 |
 |-------|------|----------|-------------|
-| `name` | string | Yes | Tool name (must be unique across all tools) |
-| `description` | string | Yes | Description shown to the LLM |
-| `input_schema` | object | Yes | JSON Schema defining the tool's input parameters |
+| `name` | 字符串 | 是 | 工具名称（在所有工具中必须唯一） |
+| `description` | 字符串 | 是 | 展示给LLM的工具描述 |
+| `input_schema` | 对象 | 是 | 定义工具输入参数的JSON模式 |
 
-#### [requirements] -- Host Requirements
+#### [requirements] -- 宿主需求
 
-| Field | Type | Description |
+| 字段 | 类型 | 说明 |
 |-------|------|-------------|
-| `tools` | array | Built-in tools this skill needs the host to provide |
-| `capabilities` | array | Capability strings the agent must have |
+| `tools` | 数组 | 本技能需要宿主提供的内置工具 |
+| `capabilities` | 数组 | 代理必须具有的能力字符串 |
 
 ---
 
-## Python Skills
+## Python技能
 
-Python skills are the simplest to write. They run as subprocesses and communicate via JSON over stdin/stdout.
+Python技能是最容易编写的。它们作为子进程运行，并通过标准输入/输出的JSON进行通信。
 
-### Protocol
+### 协议
 
-1. OpenFang sends a JSON payload to the script's stdin:
+1. OpenFang向脚本的标准输入发送一个JSON负载：
 
 ```json
 {
@@ -183,47 +183,47 @@ Python skills are the simplest to write. They run as subprocesses and communicat
 }
 ```
 
-2. The script processes the input and writes a JSON result to stdout:
+2. 脚本处理输入并将JSON结果写入标准输出：
 
 ```json
 {
-  "result": "- Point one\n- Point two\n- Point three"
+  "result": "- 要点一\n- 要点二\n- 要点三"
 }
 ```
 
-If an error occurs, return an error object:
+如果发生错误，返回一个错误对象：
 
 ```json
 {
-  "error": "Failed to fetch URL: connection refused"
+  "error": "获取URL失败：连接被拒绝"
 }
 ```
 
-### Example: Web Summarizer
+### 示例：网页总结器
 
-`src/main.py`:
+`src/main.py`：
 
 ```python
 #!/usr/bin/env python3
-"""OpenFang skill: web-summarizer"""
+"""OpenFang技能：网页总结器"""
 import json
 import sys
 import urllib.request
 
 
 def summarize_url(url: str) -> str:
-    """Fetch a URL and return a basic summary."""
+    """获取URL并返回基本总结。"""
     req = urllib.request.Request(url, headers={"User-Agent": "OpenFang-Skill/1.0"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         content = resp.read().decode("utf-8", errors="replace")
 
-    # Simple extraction: first 500 chars as summary
+    # 简单提取：前500个字符作为总结
     text = content[:500].strip()
-    return f"Summary of {url}:\n{text}..."
+    return f"{url} 的总结：\n{text}..."
 
 
 def extract_links(url: str) -> str:
-    """Extract all links from a web page."""
+    """从网页中提取所有链接。"""
     import re
 
     req = urllib.request.Request(url, headers={"User-Agent": "OpenFang-Skill/1.0"})
@@ -246,7 +246,7 @@ def main():
         elif tool_name == "extract_links":
             result = extract_links(input_data["url"])
         else:
-            print(json.dumps({"error": f"Unknown tool: {tool_name}"}))
+            print(json.dumps({"error": f"未知工具：{tool_name}"}))
             return
 
         print(json.dumps({"result": result}))
@@ -258,9 +258,9 @@ if __name__ == "__main__":
     main()
 ```
 
-### Using the OpenFang Python SDK
+### 使用OpenFang Python SDK
 
-For more advanced skills, use the Python SDK (`sdk/python/openfang_sdk.py`):
+对于更高级的技能，可以使用Python SDK（`sdk/python/openfang_sdk.py`）：
 
 ```python
 #!/usr/bin/env python3
@@ -270,12 +270,12 @@ handler = SkillHandler()
 
 @handler.tool("summarize_url")
 def summarize_url(url: str) -> str:
-    # Your implementation here
-    return "Summary..."
+    # 在此处实现你的逻辑
+    return "总结..."
 
 @handler.tool("extract_links")
 def extract_links(url: str) -> str:
-    # Your implementation here
+    # 在此处实现你的逻辑
     return "link1\nlink2"
 
 if __name__ == "__main__":
@@ -284,13 +284,13 @@ if __name__ == "__main__":
 
 ---
 
-## WASM Skills
+## WASM技能
 
-WASM skills run inside a sandboxed Wasmtime environment. They are ideal for security-sensitive operations because the sandbox enforces resource limits and capability restrictions.
+WASM技能在沙箱化的Wasmtime环境中运行。它们非常适合安全敏感型操作，因为沙箱会强制执行资源限制和能力约束。
 
-### Building a WASM Skill
+### 构建WASM技能
 
-1. Write your skill in Rust (or any language that compiles to WASM):
+1. 用Rust（或任何能编译为WASM的语言）编写技能：
 
 ```rust
 // src/lib.rs
@@ -308,22 +308,22 @@ pub extern "C" fn _start() {
     let result = match tool {
         "my_tool" => {
             let param = input_data["param"].as_str().unwrap_or("");
-            format!("Processed: {param}")
+            format!("处理结果：{param}")
         }
-        _ => format!("Unknown tool: {tool}"),
+        _ => format!("未知工具：{tool}"),
     };
 
     println!("{}", serde_json::json!({"result": result}));
 }
 ```
 
-2. Compile to WASM:
+2. 编译为WASM：
 
 ```bash
 cargo build --target wasm32-wasi --release
 ```
 
-3. Reference the `.wasm` file in your manifest:
+3. 在清单文件中引用 `.wasm` 文件：
 
 ```toml
 [runtime]
@@ -331,36 +331,36 @@ type = "wasm"
 entry = "target/wasm32-wasi/release/my_skill.wasm"
 ```
 
-### Sandbox Limits
+### 沙箱限制
 
-The WASM sandbox enforces:
+WASM沙箱强制执行：
 
-- **Fuel limit**: Maximum computation steps (prevents infinite loops).
-- **Memory limit**: Maximum memory allocation.
-- **Capabilities**: Only the capabilities granted to the agent apply.
+- **燃料限制**：最大计算步骤（防止无限循环）。
+- **内存限制**：最大内存分配。
+- **能力**：仅应用授予代理的能力。
 
-These are derived from the agent's `[resources]` section in its manifest.
+这些限制源自代理清单中的 `[resources]` 部分。
 
 ---
 
-## Skill Requirements
+## 技能需求
 
-Skills can declare requirements in the `[requirements]` section:
+技能可以在 `[requirements]` 部分声明需求：
 
-### Tool Requirements
+### 工具需求
 
-If your skill needs to call built-in tools (e.g., `web_fetch` to download a page before processing it):
+如果技能需要调用内置工具（例如，在处理前需要 `web_fetch` 下载页面）：
 
 ```toml
 [requirements]
 tools = ["web_fetch", "file_read"]
 ```
 
-The skill registry validates that the agent has these tools available before loading the skill.
+技能注册表会在加载技能前验证代理是否拥有这些工具。
 
-### Capability Requirements
+### 能力需求
 
-If your skill needs specific capabilities:
+如果技能需要特定的能力：
 
 ```toml
 [requirements]
@@ -369,49 +369,49 @@ capabilities = ["NetConnect(*)", "ShellExec(python3)"]
 
 ---
 
-## Installing Skills
+## 安装技能
 
-### From a Local Directory
+### 从本地目录安装
 
 ```bash
 openfang skill install /path/to/my-skill
 ```
 
-This reads the `skill.toml`, validates the manifest, and copies the skill to `~/.openfang/skills/my-skill/`.
+此命令会读取 `skill.toml`，验证清单，并将技能复制到 `~/.openfang/skills/my-skill/`。
 
-### From FangHub
+### 从FangHub安装
 
 ```bash
 openfang skill install web-summarizer
 ```
 
-This downloads the skill from the FangHub marketplace registry.
+此命令从FangHub市场注册表下载技能。
 
-### From a Git Repository
+### 从Git仓库安装
 
 ```bash
 openfang skill install https://github.com/user/openfang-skill-example.git
 ```
 
-### Listing Installed Skills
+### 列出已安装的技能
 
 ```bash
 openfang skill list
 ```
 
-Output:
+输出：
 
 ```
-3 skill(s) installed:
+已安装 3 个技能：
 
-NAME                 VERSION    TOOLS    DESCRIPTION
+名称                 版本       工具数    描述
 ----------------------------------------------------------------------
-web-summarizer       0.1.0      2        Summarizes any web page into bullet points
-data-analyzer        0.2.1      3        Statistical analysis tools
-code-formatter       1.0.0      1        Format code in 20+ languages
+web-summarizer       0.1.0      2        将任意网页总结为要点
+data-analyzer        0.2.1      3        统计分析工具
+code-formatter       1.0.0      1        格式化超过20种语言的代码
 ```
 
-### Removing Skills
+### 移除技能
 
 ```bash
 openfang skill remove web-summarizer
@@ -419,105 +419,105 @@ openfang skill remove web-summarizer
 
 ---
 
-## Publishing to FangHub
+## 发布到FangHub
 
-FangHub is the community skill marketplace for OpenFang.
+FangHub是OpenFang的社区技能市场。
 
-### Preparing Your Skill
+### 准备技能
 
-1. Ensure your `skill.toml` has complete metadata:
-   - `name`, `version`, `description`, `author`, `license`, `tags`
-2. Include a `README.md` with usage instructions.
-3. Test your skill locally:
+1. 确保 `skill.toml` 包含完整的元数据：
+   - `name`、`version`、`description`、`author`、`license`、`tags`
+2. 包含一个包含使用说明的 `README.md`。
+3. 在本地测试技能：
 
 ```bash
 openfang skill install /path/to/my-skill
-# Spawn an agent with the skill's tools and test them
+# 生成一个拥有该技能工具的代理并进行测试
 ```
 
-### Searching FangHub
+### 搜索FangHub
 
 ```bash
-openfang skill search "web scraping"
+openfang skill search "网页抓取"
 ```
 
-Output:
+输出：
 
 ```
-Skills matching "web scraping":
+匹配"网页抓取"的技能：
 
-  web-summarizer (42 stars)
-    Summarizes any web page into bullet points
+  web-summarizer (42星)
+    将任意网页总结为要点
     https://fanghub.dev/skills/web-summarizer
 
-  page-scraper (28 stars)
-    Extract structured data from web pages
+  page-scraper (28星)
+    从网页中提取结构化数据
     https://fanghub.dev/skills/page-scraper
 ```
 
-### Publishing
+### 发布
 
-Publishing to FangHub will be available via:
+发布到FangHub将可通过以下命令进行：
 
 ```bash
 openfang skill publish
 ```
 
-This validates the manifest, packages the skill, and uploads it to the FangHub registry.
+此命令会验证清单、打包技能并将其上传到FangHub注册表。
 
 ---
 
-## CLI Commands
+## CLI命令
 
-### Full Skill Command Reference
+### 完整的技能命令参考
 
 ```bash
-# Install a skill (local directory, FangHub name, or git URL)
-openfang skill install <source>
+# 安装技能（本地目录、FangHub名称或Git URL）
+openfang skill install <源>
 
-# List all installed skills
+# 列出所有已安装的技能
 openfang skill list
 
-# Remove an installed skill
-openfang skill remove <name>
+# 移除已安装的技能
+openfang skill remove <名称>
 
-# Search FangHub for skills
-openfang skill search <query>
+# 在FangHub上搜索技能
+openfang skill search <查询>
 
-# Create a new skill scaffold (interactive)
+# 创建新的技能脚手架（交互式）
 openfang skill create
 ```
 
-### Creating a Skill Scaffold
+### 创建技能脚手架
 
 ```bash
 openfang skill create
 ```
 
-This interactive command prompts for:
-- Skill name
-- Description
-- Runtime type (python/node/wasm)
+此交互式命令会提示输入：
+- 技能名称
+- 描述
+- 运行时类型（python/node/wasm）
 
-It generates:
+它会生成：
 
 ```
 ~/.openfang/skills/my-skill/
-  skill.toml        # Pre-filled manifest
+  skill.toml        # 预填充的清单文件
   src/
-    main.py         # Starter entry point (for Python)
+    main.py         # 起始入口点（适用于Python）
 ```
 
-The generated entry point includes a working template that reads JSON from stdin and writes JSON to stdout.
+生成的入口点包含一个可工作的模板，该模板从标准输入读取JSON并向标准输出写入JSON。
 
-### Using Skills in Agent Manifests
+### 在代理清单中使用技能
 
-Reference skills in the agent manifest's `skills` field:
+在代理清单的 `skills` 字段中引用技能：
 
 ```toml
 name = "my-assistant"
 version = "0.1.0"
-description = "An assistant with extra skills"
+description = "具有额外技能的助手"
 author = "openfang"
 module = "builtin:chat"
 skills = ["web-summarizer", "data-analyzer"]
@@ -532,36 +532,36 @@ memory_read = ["*"]
 memory_write = ["self.*"]
 ```
 
-The kernel loads skill tools and prompts at agent spawn time, merging them with the agent's base capabilities.
+内核会在代理生成时加载技能工具和提示词，并将其与代理的基础能力合并。
 
 ---
 
-## OpenClaw Compatibility
+## OpenClaw兼容性
 
-OpenFang can install and run OpenClaw-format skills. The skill installer auto-detects OpenClaw skills (by looking for `package.json` + `index.ts`/`index.js`) and converts them.
+OpenFang可以安装和运行OpenClaw格式的技能。技能安装器会自动检测OpenClaw技能（通过查找 `package.json` 和 `index.ts`/`index.js`）并进行转换。
 
-### Automatic Conversion
+### 自动转换
 
 ```bash
 openfang skill install /path/to/openclaw-skill
 ```
 
-If the directory contains an OpenClaw-style skill (Node.js package), OpenFang:
+如果目录包含OpenClaw风格的技能（Node.js包），OpenFang会：
 
-1. Detects the OpenClaw format.
-2. Generates a `skill.toml` manifest from `package.json`.
-3. Maps tool names to OpenFang conventions.
-4. Copies the skill to the OpenFang skills directory.
+1. 检测OpenClaw格式。
+2. 从 `package.json` 生成 `skill.toml` 清单文件。
+3. 将工具名称映射到OpenFang的约定。
+4. 将技能复制到OpenFang技能目录。
 
-### Manual Conversion
+### 手动转换
 
-If automatic conversion does not work, create a `skill.toml` manually:
+如果自动转换不生效，可以手动创建 `skill.toml`：
 
 ```toml
 [skill]
 name = "my-openclaw-skill"
 version = "1.0.0"
-description = "Converted from OpenClaw"
+description = "从OpenClaw转换而来"
 
 [runtime]
 type = "node"
@@ -569,27 +569,27 @@ entry = "index.js"
 
 [[tools.provided]]
 name = "my_tool"
-description = "Tool description"
+description = "工具描述"
 input_schema = { type = "object", properties = { input = { type = "string" } }, required = ["input"] }
 ```
 
-Place this alongside the existing `index.js`/`index.ts` and install:
+将此文件与现有的 `index.js`/`index.ts` 放在一起，然后安装：
 
 ```bash
 openfang skill install /path/to/skill-directory
 ```
 
-Skills imported via `openfang migrate --from openclaw` are also scanned and reported in the migration report, with instructions for manual reinstallation.
+通过 `openfang migrate --from openclaw` 导入的技能也会被扫描并在迁移报告中报告，同时提供手动重新安装的说明。
 
 ---
 
-## Best Practices
+## 最佳实践
 
-1. **Keep skills focused** -- one skill should do one thing well.
-2. **Declare minimal requirements** -- only request the tools and capabilities your skill actually needs.
-3. **Use descriptive tool names** -- the LLM reads the tool name and description to decide when to use it.
-4. **Provide clear input schemas** -- include descriptions for every parameter so the LLM knows what to pass.
-5. **Handle errors gracefully** -- always return a JSON error object rather than crashing.
-6. **Version carefully** -- use semantic versioning; breaking changes require a major version bump.
-7. **Test with multiple agents** -- verify your skill works with different agent templates and providers.
-8. **Include a README** -- document setup steps, dependencies, and example usage.
+1. **保持技能聚焦**——一个技能应该做好一件事。
+2. **声明最少需求**——只请求技能实际需要的工具和能力。
+3. **使用描述性的工具名称**——LLM会读取工具名称和描述来决定何时使用它。
+4. **提供清晰的输入模式**——为每个参数包含描述，以便LLM知道该传递什么。
+5. **优雅地处理错误**——始终返回JSON错误对象，而不是崩溃。
+6. **谨慎进行版本控制**——使用语义化版本控制；破坏性变更需要升级主版本号。
+7. **使用多个代理进行测试**——验证你的技能是否适用于不同的代理模板和提供商。
+8. **包含README文档**——记录设置步骤、依赖项和示例用法。

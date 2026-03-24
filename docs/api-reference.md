@@ -1,69 +1,69 @@
-# API Reference
+# API 参考
 
-OpenFang exposes a REST API, WebSocket endpoints, and SSE streaming when the daemon is running. The default listen address is `http://127.0.0.1:4200`.
+OpenFang 在守护进程运行时，会提供 REST API、WebSocket 端点和 SSE 流式接口。默认监听地址为 `http://127.0.0.1:4200`。
 
-All responses include security headers (CSP, X-Frame-Options, X-Content-Type-Options, HSTS) and are protected by a GCRA cost-aware rate limiter with per-IP token bucket tracking and automatic stale entry cleanup. OpenFang implements 16 security systems including Merkle audit trails, taint tracking, WASM dual metering, Ed25519 manifest signing, SSRF protection, subprocess sandboxing, and secret zeroization.
+所有响应都包含安全头（CSP、X-Frame-Options、X-Content-Type-Options、HSTS），并受到基于 GCRA 的成本感知限流器保护，该限流器具有基于 IP 的令牌桶跟踪和自动清理过期条目的功能。OpenFang 实施了 16 种安全机制，包括 Merkle 审计追踪、污点跟踪、WASM 双重计量、Ed25519 清单签名、SSRF 防护、子进程沙箱和密钥归零。
 
-## Table of Contents
+## 目录
 
-- [Authentication](#authentication)
-- [Agent Endpoints](#agent-endpoints)
-- [Workflow Endpoints](#workflow-endpoints)
-- [Trigger Endpoints](#trigger-endpoints)
-- [Memory Endpoints](#memory-endpoints)
-- [Channel Endpoints](#channel-endpoints)
-- [Template Endpoints](#template-endpoints)
-- [System Endpoints](#system-endpoints)
-- [Model Catalog Endpoints](#model-catalog-endpoints)
-- [Provider Configuration Endpoints](#provider-configuration-endpoints)
-- [Skills & Marketplace Endpoints](#skills--marketplace-endpoints)
-- [ClawHub Endpoints](#clawhub-endpoints)
-- [MCP & A2A Protocol Endpoints](#mcp--a2a-protocol-endpoints)
-- [Audit & Security Endpoints](#audit--security-endpoints)
-- [Usage & Analytics Endpoints](#usage--analytics-endpoints)
-- [Migration Endpoints](#migration-endpoints)
-- [Session Management Endpoints](#session-management-endpoints)
-- [WebSocket Protocol](#websocket-protocol)
-- [SSE Streaming](#sse-streaming)
-- [OpenAI-Compatible API](#openai-compatible-api)
-- [Error Responses](#error-responses)
+- [认证](#认证)
+- [智能体端点](#智能体端点)
+- [工作流端点](#工作流端点)
+- [触发器端点](#触发器端点)
+- [记忆端点](#记忆端点)
+- [渠道端点](#渠道端点)
+- [模板端点](#模板端点)
+- [系统端点](#系统端点)
+- [模型目录端点](#模型目录端点)
+- [提供商配置端点](#提供商配置端点)
+- [技能与市场端点](#技能与市场端点)
+- [ClawHub 端点](#clawhub-端点)
+- [MCP 与 A2A 协议端点](#mcp-与-a2a-协议端点)
+- [审计与安全端点](#审计与安全端点)
+- [使用量与分析端点](#使用量与分析端点)
+- [迁移端点](#迁移端点)
+- [会话管理端点](#会话管理端点)
+- [WebSocket 协议](#websocket-协议)
+- [SSE 流式传输](#sse-流式传输)
+- [兼容 OpenAI 的 API](#兼容-openai-的-api)
+- [错误响应](#错误响应)
 
 ---
 
-## Authentication
+## 认证
 
-When an API key is configured in `config.toml`, all endpoints (except `/api/health` and `/`) require a Bearer token:
+当在 `config.toml` 中配置了 API 密钥时，所有端点（`/api/health` 和 `/` 除外）都需要 Bearer 令牌：
 
 ```
-Authorization: Bearer <your-api-key>
+Authorization: Bearer <你的-api-密钥>
 ```
 
-### Setting the API Key
+### 设置 API 密钥
 
-Add to `~/.openfang/config.toml`:
+添加到 `~/.openfang/config.toml`：
 
 ```toml
-api_key = "your-secret-api-key"
+api_key = "你的-秘密-api-密钥"
 ```
 
-### No Authentication
+### 无认证
 
-If `api_key` is empty or not set, the API is accessible without authentication. CORS is restricted to localhost origins in this mode.
+如果 `api_key` 为空或未设置，则无需认证即可访问 API。在此模式下，CORS 仅限于 localhost 来源。
 
-### Public Endpoints (No Auth Required)
+### 公共端点（无需认证）
 
 - `GET /api/health`
-- `GET /` (WebChat UI)
+- `GET /` (WebChat 界面)
 
 ---
 
-## Agent Endpoints
+## 智能体端点
 
 ### GET /api/agents
 
-List all running agents.
+列出所有正在运行的智能体。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 [
@@ -80,9 +80,9 @@ List all running agents.
 
 ### GET /api/agents/{id}
 
-Returns detailed information about a single agent.
+返回单个智能体的详细信息。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -99,24 +99,24 @@ Returns detailed information about a single agent.
     "tools": ["file_read", "file_list", "web_fetch"],
     "network": []
   },
-  "description": "A friendly greeting agent",
+  "description": "一个友好的问候智能体",
   "tags": []
 }
 ```
 
 ### POST /api/agents
 
-Spawn a new agent from a TOML manifest.
+根据 TOML 清单生成一个新的智能体。
 
-**Request Body** (JSON):
+**请求体** (JSON)：
 
 ```json
 {
-  "manifest_toml": "name = \"my-agent\"\nversion = \"0.1.0\"\ndescription = \"Test agent\"\nauthor = \"me\"\nmodule = \"builtin:chat\"\n\n[model]\nprovider = \"groq\"\nmodel = \"llama-3.3-70b-versatile\"\n\n[capabilities]\ntools = [\"file_read\", \"web_fetch\"]\nmemory_read = [\"*\"]\nmemory_write = [\"self.*\"]\n"
+  "manifest_toml": "name = \"my-agent\"\nversion = \"0.1.0\"\ndescription = \"测试智能体\"\nauthor = \"me\"\nmodule = \"builtin:chat\"\n\n[model]\nprovider = \"groq\"\nmodel = \"llama-3.3-70b-versatile\"\n\n[capabilities]\ntools = [\"file_read\", \"web_fetch\"]\nmemory_read = [\"*\"]\nmemory_write = [\"self.*\"]\n"
 }
 ```
 
-**Response** `201 Created`:
+**响应** `201 Created`：
 
 ```json
 {
@@ -127,19 +127,19 @@ Spawn a new agent from a TOML manifest.
 
 ### PUT /api/agents/{id}/update
 
-Update an agent's configuration at runtime.
+在运行时更新智能体的配置。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
-  "description": "Updated description",
-  "system_prompt": "You are a specialized assistant.",
+  "description": "更新后的描述",
+  "system_prompt": "你是一个专业助手。",
   "tags": ["updated", "v2"]
 }
 ```
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -150,9 +150,9 @@ Update an agent's configuration at runtime.
 
 ### PUT /api/agents/{id}/mode
 
-Set an agent's operating mode. `Stable` mode pins the current model and freezes the skill registry. `Normal` mode restores default behavior.
+设置智能体的操作模式。`Stable` 模式会固定当前模型并冻结技能注册表。`Normal` 模式恢复默认行为。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
@@ -160,7 +160,7 @@ Set an agent's operating mode. `Stable` mode pins the current model and freezes 
 }
 ```
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -172,21 +172,21 @@ Set an agent's operating mode. `Stable` mode pins the current model and freezes 
 
 ### POST /api/agents/{id}/message
 
-Send a message to an agent and receive the complete response.
+向智能体发送消息并接收完整响应。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
-  "message": "What files are in the current directory?"
+  "message": "当前目录下有哪些文件？"
 }
 ```
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
-  "response": "Here are the files in the current directory:\n- Cargo.toml\n- README.md\n...",
+  "response": "以下是当前目录下的文件：\n- Cargo.toml\n- README.md\n...",
   "input_tokens": 142,
   "output_tokens": 87,
   "iterations": 1
@@ -195,9 +195,9 @@ Send a message to an agent and receive the complete response.
 
 ### GET /api/agents/{id}/session
 
-Returns the agent's conversation history.
+返回智能体的对话历史。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -208,11 +208,11 @@ Returns the agent's conversation history.
   "messages": [
     {
       "role": "User",
-      "content": "Hello"
+      "content": "你好"
     },
     {
       "role": "Assistant",
-      "content": "Hello! How can I help you?"
+      "content": "你好！有什么可以帮你的吗？"
     }
   ]
 }
@@ -220,9 +220,9 @@ Returns the agent's conversation history.
 
 ### DELETE /api/agents/{id}
 
-Terminate an agent and remove it from the registry.
+终止智能体并将其从注册表中移除。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -233,20 +233,20 @@ Terminate an agent and remove it from the registry.
 
 ---
 
-## Workflow Endpoints
+## 工作流端点
 
 ### GET /api/workflows
 
-List all registered workflows.
+列出所有已注册的工作流。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 [
   {
     "id": "w1b2c3d4-...",
     "name": "code-review-pipeline",
-    "description": "Automated code review workflow",
+    "description": "自动化代码审查工作流",
     "steps": 3,
     "created_at": "2025-01-15T10:30:00Z"
   }
@@ -255,19 +255,19 @@ List all registered workflows.
 
 ### POST /api/workflows
 
-Create a new workflow definition.
+创建新的工作流定义。
 
-**Request Body** (JSON):
+**请求体** (JSON)：
 
 ```json
 {
   "name": "code-review-pipeline",
-  "description": "Review code changes with multiple agents",
+  "description": "使用多个智能体审查代码更改",
   "steps": [
     {
       "name": "analyze",
       "agent_name": "coder",
-      "prompt": "Analyze this code for potential issues: {{input}}",
+      "prompt": "分析此代码以查找潜在问题：{{input}}",
       "mode": "sequential",
       "timeout_secs": 120,
       "error_mode": "fail",
@@ -276,7 +276,7 @@ Create a new workflow definition.
     {
       "name": "security-check",
       "agent_name": "security-auditor",
-      "prompt": "Review this code analysis for security vulnerabilities: {{analysis}}",
+      "prompt": "审查此代码分析是否存在安全漏洞：{{analysis}}",
       "mode": "sequential",
       "timeout_secs": 120,
       "error_mode": "skip"
@@ -284,7 +284,7 @@ Create a new workflow definition.
     {
       "name": "summarize",
       "agent_name": "writer",
-      "prompt": "Write a concise code review summary based on: {{analysis}}",
+      "prompt": "根据以下内容撰写一份简洁的代码审查摘要：{{analysis}}",
       "mode": "sequential",
       "timeout_secs": 60,
       "error_mode": "fail"
@@ -293,24 +293,24 @@ Create a new workflow definition.
 }
 ```
 
-**Step configuration options:**
+**步骤配置选项：**
 
-| Field | Type | Description |
+| 字段 | 类型 | 描述 |
 |-------|------|-------------|
-| `name` | string | Step name |
-| `agent_id` | string | Agent UUID (use either this or `agent_name`) |
-| `agent_name` | string | Agent name (use either this or `agent_id`) |
-| `prompt` | string | Prompt template with `{{input}}` and `{{output_var}}` placeholders |
-| `mode` | string | `"sequential"`, `"fan_out"`, `"collect"`, `"conditional"`, `"loop"` |
-| `timeout_secs` | integer | Timeout per step (default: 120) |
-| `error_mode` | string | `"fail"`, `"skip"`, `"retry"` |
-| `max_retries` | integer | For `"retry"` error mode (default: 3) |
-| `output_var` | string | Variable name to store output for later steps |
-| `condition` | string | For `"conditional"` mode |
-| `max_iterations` | integer | For `"loop"` mode (default: 5) |
-| `until` | string | For `"loop"` mode: stop condition |
+| `name` | 字符串 | 步骤名称 |
+| `agent_id` | 字符串 | 智能体 UUID (使用此项或 `agent_name`) |
+| `agent_name` | 字符串 | 智能体名称 (使用此项或 `agent_id`) |
+| `prompt` | 字符串 | 包含 `{{input}}` 和 `{{output_var}}` 占位符的提示模板 |
+| `mode` | 字符串 | `"sequential"`, `"fan_out"`, `"collect"`, `"conditional"`, `"loop"` |
+| `timeout_secs` | 整数 | 每步超时时间（默认：120） |
+| `error_mode` | 字符串 | `"fail"`, `"skip"`, `"retry"` |
+| `max_retries` | 整数 | 用于 `"retry"` 错误模式（默认：3） |
+| `output_var` | 字符串 | 存储输出供后续步骤使用的变量名 |
+| `condition` | 字符串 | 用于 `"conditional"` 模式 |
+| `max_iterations` | 整数 | 用于 `"loop"` 模式（默认：5） |
+| `until` | 字符串 | 用于 `"loop"` 模式：停止条件 |
 
-**Response** `201 Created`:
+**响应** `201 Created`：
 
 ```json
 {
@@ -320,31 +320,31 @@ Create a new workflow definition.
 
 ### POST /api/workflows/{id}/run
 
-Execute a workflow.
+执行工作流。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
-  "input": "Review this pull request: ..."
+  "input": "审查这个拉取请求：..."
 }
 ```
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
   "run_id": "r1b2c3d4-...",
-  "output": "Code review summary:\n- No critical issues found\n...",
+  "output": "代码审查摘要：\n- 未发现关键问题\n...",
   "status": "completed"
 }
 ```
 
 ### GET /api/workflows/{id}/runs
 
-List execution history for a workflow.
+列出工作流的执行历史。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 [
@@ -361,16 +361,16 @@ List execution history for a workflow.
 
 ---
 
-## Trigger Endpoints
+## 触发器端点
 
 ### GET /api/triggers
 
-List all triggers. Optionally filter by agent.
+列出所有触发器。可选择按智能体过滤。
 
-**Query Parameters:**
-- `agent_id` (optional): Filter by agent UUID
+**查询参数：**
+- `agent_id` (可选)：按智能体 UUID 过滤
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 [
@@ -378,7 +378,7 @@ List all triggers. Optionally filter by agent.
     "id": "t1b2c3d4-...",
     "agent_id": "a1b2c3d4-...",
     "pattern": {"lifecycle": {}},
-    "prompt_template": "Event: {{event}}",
+    "prompt_template": "事件：{{event}}",
     "enabled": true,
     "fire_count": 5,
     "max_fires": 0,
@@ -389,9 +389,9 @@ List all triggers. Optionally filter by agent.
 
 ### POST /api/triggers
 
-Create a new event trigger.
+创建新的事件触发器。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
@@ -401,21 +401,21 @@ Create a new event trigger.
       "name_pattern": "*"
     }
   },
-  "prompt_template": "A new agent was spawned: {{event}}. Review its capabilities.",
+  "prompt_template": "一个新智能体已生成：{{event}}。审查其能力。",
   "max_fires": 0
 }
 ```
 
-**Supported pattern types:**
+**支持的模式类型：**
 
-| Pattern | Description |
+| 模式 | 描述 |
 |---------|-------------|
-| `{"lifecycle": {}}` | All lifecycle events |
-| `{"agent_spawned": {"name_pattern": "*"}}` | Agent spawn events |
-| `{"agent_terminated": {}}` | Agent termination events |
-| `{"all": {}}` | All events |
+| `{"lifecycle": {}}` | 所有生命周期事件 |
+| `{"agent_spawned": {"name_pattern": "*"}}` | 智能体生成事件 |
+| `{"agent_terminated": {}}` | 智能体终止事件 |
+| `{"all": {}}` | 所有事件 |
 
-**Response** `201 Created`:
+**响应** `201 Created`：
 
 ```json
 {
@@ -426,19 +426,19 @@ Create a new event trigger.
 
 ### PUT /api/triggers/{id}
 
-Update an existing trigger's configuration.
+更新现有触发器的配置。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
-  "prompt_template": "Updated template: {{event}}",
+  "prompt_template": "更新后的模板：{{event}}",
   "enabled": false,
   "max_fires": 10
 }
 ```
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -449,9 +449,9 @@ Update an existing trigger's configuration.
 
 ### DELETE /api/triggers/{id}
 
-Remove a trigger.
+移除触发器。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -462,13 +462,13 @@ Remove a trigger.
 
 ---
 
-## Memory Endpoints
+## 记忆端点
 
 ### GET /api/memory/agents/{id}/kv
 
-List all key-value pairs for an agent.
+列出智能体的所有键值对。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -481,9 +481,9 @@ List all key-value pairs for an agent.
 
 ### GET /api/memory/agents/{id}/kv/{key}
 
-Get a specific key-value pair.
+获取特定的键值对。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -492,19 +492,19 @@ Get a specific key-value pair.
 }
 ```
 
-**Response** `404 Not Found` (key does not exist):
+**响应** `404 Not Found` (键不存在)：
 
 ```json
 {
-  "error": "Key 'preferences' not found"
+  "error": "未找到键 'preferences'"
 }
 ```
 
 ### PUT /api/memory/agents/{id}/kv/{key}
 
-Set a key-value pair. Creates or overwrites.
+设置键值对。创建或覆盖。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
@@ -512,7 +512,7 @@ Set a key-value pair. Creates or overwrites.
 }
 ```
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -523,9 +523,9 @@ Set a key-value pair. Creates or overwrites.
 
 ### DELETE /api/memory/agents/{id}/kv/{key}
 
-Delete a key-value pair.
+删除键值对。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -536,13 +536,13 @@ Delete a key-value pair.
 
 ---
 
-## Channel Endpoints
+## 渠道端点
 
 ### GET /api/channels
 
-List configured channel adapters and their status. Supports 40 channel adapters including Telegram, Discord, Slack, WhatsApp, Matrix, Email, Teams, Mattermost, IRC, Google Chat, Twitch, Rocket.Chat, Zulip, XMPP, LINE, Viber, Messenger, Reddit, Mastodon, Bluesky, and more.
+列出已配置的渠道适配器及其状态。支持 40 种渠道适配器，包括 Telegram、Discord、Slack、WhatsApp、Matrix、Email、Teams、Mattermost、IRC、Google Chat、Twitch、Rocket.Chat、Zulip、XMPP、LINE、Viber、Messenger、Reddit、Mastodon、Bluesky 等。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -564,25 +564,25 @@ List configured channel adapters and their status. Supports 40 channel adapters 
 
 ---
 
-## Template Endpoints
+## 模板端点
 
 ### GET /api/templates
 
-List available agent templates from the agents directory.
+从智能体目录列出可用的智能体模板。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
   "templates": [
     {
       "name": "hello-world",
-      "description": "A friendly greeting agent",
+      "description": "一个友好的问候智能体",
       "path": "/home/user/.openfang/agents/hello-world/agent.toml"
     },
     {
       "name": "coder",
-      "description": "Expert coding assistant",
+      "description": "专业编码助手",
       "path": "/home/user/.openfang/agents/coder/agent.toml"
     }
   ],
@@ -592,16 +592,16 @@ List available agent templates from the agents directory.
 
 ### GET /api/templates/{name}
 
-Get a specific template's manifest and raw TOML.
+获取特定模板的清单和原始 TOML。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
   "name": "hello-world",
   "manifest": {
     "name": "hello-world",
-    "description": "A friendly greeting agent",
+    "description": "一个友好的问候智能体",
     "module": "builtin:chat",
     "tags": [],
     "model": {
@@ -619,13 +619,13 @@ Get a specific template's manifest and raw TOML.
 
 ---
 
-## System Endpoints
+## 系统端点
 
 ### GET /api/health
 
-Public health check. Does not require authentication. Returns a redacted subset of system status (no database or agent_count details).
+公开的健康检查。无需认证。返回系统状态的删节子集（无数据库或智能体数量详情）。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -636,13 +636,13 @@ Public health check. Does not require authentication. Returns a redacted subset 
 }
 ```
 
-The `status` field is `"ok"` when all systems are healthy, or `"degraded"` when the database is unreachable.
+当所有系统正常时，`status` 字段为 `"ok"`，当数据库无法访问时为 `"degraded"`。
 
 ### GET /api/health/detail
 
-Full health check with all dependency status. Requires authentication. Unlike the public `/api/health`, this endpoint includes database connectivity and agent counts.
+包含所有依赖状态的完整健康检查。需要认证。与公开的 `/api/health` 不同，此端点包含数据库连接性和智能体计数。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -658,9 +658,9 @@ Full health check with all dependency status. Requires authentication. Unlike th
 
 ### GET /api/status
 
-Detailed kernel status including all agents.
+包含所有智能体的详细内核状态。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -685,9 +685,9 @@ Detailed kernel status including all agents.
 
 ### GET /api/version
 
-Build and version information.
+构建和版本信息。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -703,9 +703,9 @@ Build and version information.
 
 ### POST /api/shutdown
 
-Initiate graceful shutdown. Agent states are preserved to SQLite for restore on next boot.
+启动优雅关闭。智能体状态将保存到 SQLite，以便下次启动时恢复。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -715,9 +715,9 @@ Initiate graceful shutdown. Agent states are preserved to SQLite for restore on 
 
 ### GET /api/profiles
 
-List available agent profiles (predefined configurations for common use cases).
+列出可用的智能体配置文件（针对常见用例的预定义配置）。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -725,12 +725,12 @@ List available agent profiles (predefined configurations for common use cases).
     {
       "name": "coder",
       "tier": "smart",
-      "description": "Expert coding assistant"
+      "description": "专业编码助手"
     },
     {
       "name": "researcher",
       "tier": "frontier",
-      "description": "Deep research and analysis"
+      "description": "深度研究与分析"
     }
   ]
 }
@@ -738,9 +738,9 @@ List available agent profiles (predefined configurations for common use cases).
 
 ### GET /api/tools
 
-List all available tools that agents can use.
+列出智能体可以使用的所有可用工具。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -761,9 +761,9 @@ List all available tools that agents can use.
 
 ### GET /api/config
 
-Retrieve current kernel configuration (secrets are redacted).
+检索当前内核配置（密钥已编辑）。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -779,9 +779,9 @@ Retrieve current kernel configuration (secrets are redacted).
 
 ### GET /api/peers
 
-List OFP (OpenFang Protocol) wire peers and their connection status.
+列出 OFP（OpenFang 协议）对等节点及其连接状态。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -799,9 +799,9 @@ List OFP (OpenFang Protocol) wire peers and their connection status.
 
 ### GET /api/sessions
 
-List all active sessions across agents.
+列出所有智能体中的活动会话。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -819,9 +819,9 @@ List all active sessions across agents.
 
 ### DELETE /api/sessions/{id}
 
-Delete a specific session and its conversation history.
+删除特定会话及其对话历史。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -832,15 +832,15 @@ Delete a specific session and its conversation history.
 
 ---
 
-## Model Catalog Endpoints
+## 模型目录端点
 
-OpenFang maintains a built-in catalog of 51+ models across 20 providers. These endpoints allow you to browse available models, check provider authentication status, and resolve model aliases.
+OpenFang 维护一个内置目录，包含来自 20 个提供商的 51 多个模型。这些端点允许您浏览可用模型、检查提供商认证状态以及解析模型别名。
 
 ### GET /api/models
 
-List the full model catalog. Returns all known models with their provider, tier, context window, and pricing information.
+列出完整的模型目录。返回所有已知模型及其提供商、层级、上下文窗口和定价信息。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -876,9 +876,9 @@ List the full model catalog. Returns all known models with their provider, tier,
 
 ### GET /api/models/{id}
 
-Get detailed information about a specific model.
+获取特定模型的详细信息。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -895,19 +895,19 @@ Get detailed information about a specific model.
 }
 ```
 
-**Response** `404 Not Found`:
+**响应** `404 Not Found`：
 
 ```json
 {
-  "error": "Model 'unknown-model' not found in catalog"
+  "error": "目录中未找到模型 'unknown-model'"
 }
 ```
 
 ### GET /api/models/aliases
 
-List all model aliases. Aliases provide short names that resolve to full model IDs (e.g., `sonnet` resolves to `claude-sonnet-4-20250514`).
+列出所有模型别名。别名提供解析为完整模型 ID 的短名称（例如，`sonnet` 解析为 `claude-sonnet-4-20250514`）。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -928,9 +928,9 @@ List all model aliases. Aliases provide short names that resolve to full model I
 
 ### GET /api/providers
 
-List all known LLM providers and their authentication status. Auth status is detected by checking environment variable presence (never reads secret values).
+列出所有已知的 LLM 提供商及其认证状态。认证状态通过检查环境变量是否存在来检测（从不读取秘密值）。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -965,15 +965,15 @@ List all known LLM providers and their authentication status. Auth status is det
 
 ---
 
-## Provider Configuration Endpoints
+## 提供商配置端点
 
-Manage LLM provider API keys at runtime without editing config files or restarting the daemon.
+在运行时管理 LLM 提供商 API 密钥，无需编辑配置文件或重启守护进程。
 
 ### POST /api/providers/{name}/key
 
-Set an API key for a provider. The key is stored securely and takes effect immediately.
+为提供商设置 API 密钥。密钥安全存储并立即生效。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
@@ -981,7 +981,7 @@ Set an API key for a provider. The key is stored securely and takes effect immed
 }
 ```
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -992,9 +992,9 @@ Set an API key for a provider. The key is stored securely and takes effect immed
 
 ### DELETE /api/providers/{name}/key
 
-Remove the API key for a provider. Agents using this provider will fall back to the FallbackDriver or fail.
+移除提供商的 API 密钥。使用此提供商的智能体将回退到 FallbackDriver 或失败。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1005,9 +1005,9 @@ Remove the API key for a provider. Agents using this provider will fall back to 
 
 ### POST /api/providers/{name}/test
 
-Test provider connectivity by making a minimal API call. Verifies that the configured API key is valid and the provider endpoint is reachable.
+通过进行最小 API 调用来测试提供商连接性。验证配置的 API 密钥是否有效以及提供商端点是否可达。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1018,27 +1018,27 @@ Test provider connectivity by making a minimal API call. Verifies that the confi
 }
 ```
 
-**Response** `401 Unauthorized`:
+**响应** `401 Unauthorized`：
 
 ```json
 {
   "status": "failed",
   "provider": "anthropic",
-  "error": "Invalid API key"
+  "error": "无效的 API 密钥"
 }
 ```
 
 ---
 
-## Skills & Marketplace Endpoints
+## 技能与市场端点
 
-Manage the skill registry. Skills extend agent capabilities with Python, Node.js, WASM, or prompt-only modules. All skill installations go through SHA256 verification and prompt injection scanning.
+管理技能注册表。技能通过 Python、Node.js、WASM 或仅提示模块扩展智能体能力。所有技能安装都经过 SHA256 验证和提示注入扫描。
 
 ### GET /api/skills
 
-List all installed skills.
+列出所有已安装的技能。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1047,14 +1047,14 @@ List all installed skills.
       "name": "github",
       "version": "1.0.0",
       "runtime": "prompt_only",
-      "description": "GitHub integration for issues, PRs, and repos",
+      "description": "用于议题、PR 和仓库的 GitHub 集成",
       "bundled": true
     },
     {
       "name": "docker",
       "version": "1.0.0",
       "runtime": "prompt_only",
-      "description": "Docker container management",
+      "description": "Docker 容器管理",
       "bundled": true
     }
   ],
@@ -1064,9 +1064,9 @@ List all installed skills.
 
 ### POST /api/skills/install
 
-Install a skill from a local path or URL. The skill manifest is verified (SHA256 checksum) and scanned for prompt injection before installation.
+从本地路径或 URL 安装技能。安装前会验证技能清单（SHA256 校验和）并扫描提示注入。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
@@ -1075,7 +1075,7 @@ Install a skill from a local path or URL. The skill manifest is verified (SHA256
 }
 ```
 
-**Response** `201 Created`:
+**响应** `201 Created`：
 
 ```json
 {
@@ -1087,9 +1087,9 @@ Install a skill from a local path or URL. The skill manifest is verified (SHA256
 
 ### POST /api/skills/uninstall
 
-Remove an installed skill. Bundled skills cannot be uninstalled.
+移除已安装的技能。捆绑技能无法卸载。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
@@ -1097,7 +1097,7 @@ Remove an installed skill. Bundled skills cannot be uninstalled.
 }
 ```
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1108,19 +1108,19 @@ Remove an installed skill. Bundled skills cannot be uninstalled.
 
 ### POST /api/skills/create
 
-Create a new skill from a template.
+从模板创建新技能。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
   "name": "my-skill",
   "runtime": "python",
-  "description": "A custom skill"
+  "description": "一个自定义技能"
 }
 ```
 
-**Response** `201 Created`:
+**响应** `201 Created`：
 
 ```json
 {
@@ -1132,13 +1132,13 @@ Create a new skill from a template.
 
 ### GET /api/marketplace/search
 
-Search the FangHub marketplace for community skills.
+在 FangHub 市场上搜索社区技能。
 
-**Query Parameters:**
-- `q` (required): Search query string
-- `page` (optional): Page number (default: 1)
+**查询参数：**
+- `q` (必需)：搜索查询字符串
+- `page` (可选)：页码（默认：1）
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1146,7 +1146,7 @@ Search the FangHub marketplace for community skills.
     {
       "name": "weather-api",
       "author": "community",
-      "description": "Real-time weather data integration",
+      "description": "实时天气数据集成",
       "downloads": 1250,
       "version": "2.1.0"
     }
@@ -1158,18 +1158,18 @@ Search the FangHub marketplace for community skills.
 
 ---
 
-## ClawHub Endpoints
+## ClawHub 端点
 
-Browse and install skills from ClawHub (OpenClaw ecosystem compatibility). All installations go through the full security pipeline: SHA256 verification, SKILL.md security scanning, and trust boundary enforcement.
+从 ClawHub（OpenClaw 生态系统兼容性）浏览和安装技能。所有安装都经过完整的安全流程：SHA256 验证、SKILL.md 安全扫描和信任边界执行。
 
 ### GET /api/clawhub/search
 
-Search ClawHub for compatible skills.
+在 ClawHub 中搜索兼容技能。
 
-**Query Parameters:**
-- `q` (required): Search query
+**查询参数：**
+- `q` (必需)：搜索查询
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1177,7 +1177,7 @@ Search ClawHub for compatible skills.
     {
       "slug": "data-pipeline",
       "name": "Data Pipeline",
-      "description": "ETL data pipeline automation",
+      "description": "ETL 数据管道自动化",
       "author": "clawhub-community",
       "version": "1.2.0"
     }
@@ -1188,13 +1188,13 @@ Search ClawHub for compatible skills.
 
 ### GET /api/clawhub/browse
 
-Browse ClawHub categories.
+浏览 ClawHub 分类。
 
-**Query Parameters:**
-- `category` (optional): Filter by category
-- `page` (optional): Page number (default: 1)
+**查询参数：**
+- `category` (可选)：按分类过滤
+- `page` (可选)：页码（默认：1）
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1203,7 +1203,7 @@ Browse ClawHub categories.
       "slug": "data-pipeline",
       "name": "Data Pipeline",
       "category": "data",
-      "description": "ETL data pipeline automation"
+      "description": "ETL 数据管道自动化"
     }
   ],
   "total": 15,
@@ -1213,28 +1213,28 @@ Browse ClawHub categories.
 
 ### GET /api/clawhub/skill/{slug}
 
-Get detailed information about a specific ClawHub skill.
+获取特定 ClawHub 技能的详细信息。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
   "slug": "data-pipeline",
   "name": "Data Pipeline",
-  "description": "ETL data pipeline automation",
+  "description": "ETL 数据管道自动化",
   "author": "clawhub-community",
   "version": "1.2.0",
   "runtime": "python",
-  "readme": "# Data Pipeline\n\nAutomated ETL...",
+  "readme": "# 数据管道\n\n自动化 ETL...",
   "sha256": "a1b2c3d4..."
 }
 ```
 
 ### POST /api/clawhub/install
 
-Install a skill from ClawHub. Downloads, verifies SHA256 checksum, scans for prompt injection, and converts SKILL.md format to OpenFang skill.toml automatically.
+从 ClawHub 安装技能。下载、验证 SHA256 校验和、扫描提示注入，并自动将 SKILL.md 格式转换为 OpenFang skill.toml。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
@@ -1242,7 +1242,7 @@ Install a skill from ClawHub. Downloads, verifies SHA256 checksum, scans for pro
 }
 ```
 
-**Response** `201 Created`:
+**响应** `201 Created`：
 
 ```json
 {
@@ -1255,15 +1255,15 @@ Install a skill from ClawHub. Downloads, verifies SHA256 checksum, scans for pro
 
 ---
 
-## MCP & A2A Protocol Endpoints
+## MCP 与 A2A 协议端点
 
-OpenFang supports both Model Context Protocol (MCP) for tool interoperability and Agent-to-Agent (A2A) protocol for cross-system agent communication.
+OpenFang 同时支持用于工具互操作的模型上下文协议（MCP）和用于跨系统智能体通信的智能体间（A2A）协议。
 
 ### GET /api/mcp/servers
 
-List configured and connected MCP servers with their available tools.
+列出已配置和已连接的 MCP 服务器及其可用工具。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1277,11 +1277,11 @@ List configured and connected MCP servers with their available tools.
       "tools": [
         {
           "name": "mcp_filesystem_read_file",
-          "description": "Read a file from the filesystem"
+          "description": "从文件系统读取文件"
         },
         {
           "name": "mcp_filesystem_write_file",
-          "description": "Write content to a file"
+          "description": "将内容写入文件"
         }
       ]
     }
@@ -1292,9 +1292,9 @@ List configured and connected MCP servers with their available tools.
 
 ### POST /mcp
 
-MCP HTTP transport endpoint. Accepts JSON-RPC 2.0 requests and exposes OpenFang tools via the MCP protocol to external clients.
+MCP HTTP 传输端点。接受 JSON-RPC 2.0 请求，并通过 MCP 协议向外部客户端暴露 OpenFang 工具。
 
-**Request Body** (JSON-RPC 2.0):
+**请求体** (JSON-RPC 2.0)：
 
 ```json
 {
@@ -1304,7 +1304,7 @@ MCP HTTP transport endpoint. Accepts JSON-RPC 2.0 requests and exposes OpenFang 
 }
 ```
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1313,7 +1313,7 @@ MCP HTTP transport endpoint. Accepts JSON-RPC 2.0 requests and exposes OpenFang 
     "tools": [
       {
         "name": "file_read",
-        "description": "Read a file's contents",
+        "description": "读取文件内容",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1329,14 +1329,14 @@ MCP HTTP transport endpoint. Accepts JSON-RPC 2.0 requests and exposes OpenFang 
 
 ### GET /.well-known/agent.json
 
-A2A agent card discovery endpoint. Returns the server's A2A agent card, which describes its capabilities, supported protocols, and available agents.
+A2A 智能体卡发现端点。返回服务器的 A2A 智能体卡，描述其能力、支持的协议和可用智能体。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
   "name": "OpenFang",
-  "description": "OpenFang Agent Operating System",
+  "description": "OpenFang 智能体操作系统",
   "url": "http://127.0.0.1:4200",
   "version": "0.1.0",
   "capabilities": {
@@ -1346,8 +1346,8 @@ A2A agent card discovery endpoint. Returns the server's A2A agent card, which de
   "skills": [
     {
       "id": "chat",
-      "name": "Chat",
-      "description": "General-purpose chat with any agent"
+      "name": "聊天",
+      "description": "与任何智能体进行通用聊天"
     }
   ]
 }
@@ -1355,9 +1355,9 @@ A2A agent card discovery endpoint. Returns the server's A2A agent card, which de
 
 ### GET /a2a/agents
 
-List agents available via A2A protocol.
+列出通过 A2A 协议可用的智能体。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1365,7 +1365,7 @@ List agents available via A2A protocol.
     {
       "id": "a1b2c3d4-...",
       "name": "coder",
-      "description": "Expert coding assistant",
+      "description": "专业编码助手",
       "skills": ["code-review", "debugging", "refactoring"]
     }
   ]
@@ -1374,9 +1374,9 @@ List agents available via A2A protocol.
 
 ### POST /a2a/tasks/send
 
-Send a task to an agent via A2A protocol. Follows the Google A2A specification for inter-agent task delegation.
+通过 A2A 协议向智能体发送任务。遵循 Google A2A 规范进行智能体间任务委派。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
@@ -1384,13 +1384,13 @@ Send a task to an agent via A2A protocol. Follows the Google A2A specification f
   "message": {
     "role": "user",
     "parts": [
-      {"text": "Review this code for security issues"}
+      {"text": "审查此代码是否存在安全问题"}
     ]
   }
 }
 ```
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1399,7 +1399,7 @@ Send a task to an agent via A2A protocol. Follows the Google A2A specification f
   "result": {
     "role": "agent",
     "parts": [
-      {"text": "I found 2 potential security issues..."}
+      {"text": "我发现 2 个潜在安全问题..."}
     ]
   }
 }
@@ -1407,9 +1407,9 @@ Send a task to an agent via A2A protocol. Follows the Google A2A specification f
 
 ### GET /a2a/tasks/{id}
 
-Get the status and result of an A2A task.
+获取 A2A 任务的状态和结果。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1420,7 +1420,7 @@ Get the status and result of an A2A task.
   "result": {
     "role": "agent",
     "parts": [
-      {"text": "Analysis complete..."}
+      {"text": "分析完成..."}
     ]
   }
 }
@@ -1428,9 +1428,9 @@ Get the status and result of an A2A task.
 
 ### POST /a2a/tasks/{id}/cancel
 
-Cancel a running A2A task.
+取消正在运行的 A2A 任务。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1441,18 +1441,18 @@ Cancel a running A2A task.
 
 ---
 
-## Audit & Security Endpoints
+## 审计与安全端点
 
-OpenFang maintains a Merkle hash chain audit trail for all security-relevant operations. These endpoints allow inspection and verification of the audit log integrity.
+OpenFang 为所有安全相关操作维护一个 Merkle 哈希链审计追踪。这些端点允许检查和验证审计日志的完整性。
 
 ### GET /api/audit/recent
 
-Retrieve recent audit log entries.
+检索最近的审计日志条目。
 
-**Query Parameters:**
-- `limit` (optional): Number of entries to return (default: 50, max: 500)
+**查询参数：**
+- `limit` (可选)：要返回的条目数（默认：50，最大：500）
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1462,7 +1462,7 @@ Retrieve recent audit log entries.
       "timestamp": "2025-01-15T10:30:00Z",
       "event_type": "agent_spawned",
       "agent_id": "a1b2c3d4-...",
-      "details": "Agent 'coder' spawned with model groq/llama-3.3-70b-versatile",
+      "details": "智能体 'coder' 使用模型 groq/llama-3.3-70b-versatile 生成",
       "hash": "a1b2c3d4e5f6...",
       "prev_hash": "f6e5d4c3b2a1..."
     }
@@ -1473,9 +1473,9 @@ Retrieve recent audit log entries.
 
 ### GET /api/audit/verify
 
-Verify the integrity of the Merkle hash chain audit trail. Walks the entire chain and reports any broken links.
+验证 Merkle 哈希链审计追踪的完整性。遍历整个链并报告任何断开的链接。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1486,22 +1486,22 @@ Verify the integrity of the Merkle hash chain audit trail. Walks the entire chai
 }
 ```
 
-**Response** `200 OK` (chain broken):
+**响应** `200 OK` (链已断开)：
 
 ```json
 {
   "status": "broken",
   "chain_length": 1042,
   "break_at": 847,
-  "error": "Hash mismatch at entry 847"
+  "error": "条目 847 处哈希不匹配"
 }
 ```
 
 ### GET /api/security
 
-Security status overview showing the state of all 16 security systems.
+安全状态概览，显示所有 16 种安全系统的状态。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1530,18 +1530,18 @@ Security status overview showing the state of all 16 security systems.
 
 ---
 
-## Usage & Analytics Endpoints
+## 使用量与分析端点
 
-Track token usage, costs, and model utilization across all agents. Powered by the metering engine with cost estimation from the model catalog.
+跟踪所有智能体的令牌使用量、成本和模型利用率。由计量引擎驱动，并根据模型目录估算成本。
 
 ### GET /api/usage
 
-Get overall usage statistics.
+获取总体使用量统计。
 
-**Query Parameters:**
-- `period` (optional): Time period (`hour`, `day`, `week`, `month`; default: `day`)
+**查询参数：**
+- `period` (可选)：时间段 (`hour`， `day`, `week`， `month`；默认：`day`)
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1556,9 +1556,9 @@ Get overall usage statistics.
 
 ### GET /api/usage/summary
 
-Get a high-level usage summary with quota information.
+获取包含配额信息的高级使用量摘要。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1578,9 +1578,9 @@ Get a high-level usage summary with quota information.
 
 ### GET /api/usage/by-model
 
-Get usage breakdown by model.
+获取按模型细分的使用量。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1607,15 +1607,15 @@ Get usage breakdown by model.
 
 ---
 
-## Migration Endpoints
+## 迁移端点
 
-Import data from OpenClaw or other agent frameworks. The migration engine handles YAML-to-TOML manifest conversion, SKILL.md parsing, and session history import.
+从 OpenClaw 或其他智能体框架导入数据。迁移引擎处理 YAML 到 TOML 清单的转换、SKILL.md 解析和会话历史导入。
 
 ### GET /api/migrate/detect
 
-Auto-detect migration sources on the system. Scans common locations for OpenClaw installations, config files, and agent data.
+在系统上自动检测迁移源。扫描常见位置以查找 OpenClaw 安装、配置文件和智能体数据。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1633,9 +1633,9 @@ Auto-detect migration sources on the system. Scans common locations for OpenClaw
 
 ### POST /api/migrate/scan
 
-Scan a specific path for importable data.
+扫描特定路径以查找可导入数据。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
@@ -1643,7 +1643,7 @@ Scan a specific path for importable data.
 }
 ```
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1667,9 +1667,9 @@ Scan a specific path for importable data.
 
 ### POST /api/migrate
 
-Run the migration. Converts manifests, imports skills, and optionally imports session history.
+运行迁移。转换清单、导入技能，并可选择导入会话历史。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
@@ -1680,7 +1680,7 @@ Run the migration. Converts manifests, imports skills, and optionally imports se
 }
 ```
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1689,20 +1689,20 @@ Run the migration. Converts manifests, imports skills, and optionally imports se
   "skills_imported": 8,
   "sessions_imported": 0,
   "warnings": [
-    "Skill 'legacy-plugin' uses unsupported runtime 'ruby', skipped"
+    "技能 'legacy-plugin' 使用了不支持的运行时 'ruby'，已跳过"
   ]
 }
 ```
 
 ---
 
-## Session Management Endpoints
+## 会话管理端点
 
 ### POST /api/agents/{id}/session/reset
 
-Reset an agent's session, clearing all conversation history.
+重置智能体的会话，清除所有对话历史。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1714,44 +1714,44 @@ Reset an agent's session, clearing all conversation history.
 
 ### POST /api/agents/{id}/session/compact
 
-Trigger LLM-based session compaction. The agent's conversation is summarized by an LLM, keeping only the most recent messages plus a generated summary.
+触发基于 LLM 的会话压缩。智能体的对话由 LLM 汇总，只保留最近的消息加上生成的摘要。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
   "status": "compacted",
-  "message": "Session compacted: 80 messages summarized, 20 kept"
+  "message": "会话已压缩：80 条消息已汇总，保留 20 条"
 }
 ```
 
-**Response** `200 OK` (no compaction needed):
+**响应** `200 OK` (无需压缩)：
 
 ```json
 {
   "status": "ok",
-  "message": "Session does not need compaction (below threshold)"
+  "message": "会话无需压缩（低于阈值）"
 }
 ```
 
 ### POST /api/agents/{id}/stop
 
-Cancel the agent's current LLM run. Aborts any in-progress generation.
+取消智能体当前的 LLM 运行。中止任何正在进行的生成。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
   "status": "stopped",
-  "message": "Agent run cancelled"
+  "message": "智能体运行已取消"
 }
 ```
 
 ### PUT /api/agents/{id}/model
 
-Switch an agent's LLM model at runtime.
+在运行时切换智能体的 LLM 模型。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
@@ -1759,7 +1759,7 @@ Switch an agent's LLM model at runtime.
 }
 ```
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -1770,47 +1770,47 @@ Switch an agent's LLM model at runtime.
 
 ---
 
-## WebSocket Protocol
+## WebSocket 协议
 
-### Connecting
+### 连接
 
 ```
 GET /api/agents/{id}/ws
 ```
 
-Upgrades to a WebSocket connection for real-time bidirectional chat with an agent. Returns `400` if the agent ID is invalid, or `404` if the agent does not exist.
+升级为 WebSocket 连接，用于与智能体进行实时双向聊天。如果智能体 ID 无效，则返回 `400`；如果智能体不存在，则返回 `404`。
 
-### Message Format
+### 消息格式
 
-All messages are JSON-encoded strings.
+所有消息均为 JSON 编码的字符串。
 
-### Client to Server
+### 客户端到服务器
 
-**Send a message:**
+**发送消息：**
 
 ```json
 {
   "type": "message",
-  "content": "What is the weather like?"
+  "content": "今天天气怎么样？"
 }
 ```
 
-Plain text (non-JSON) is also accepted and treated as a message.
+纯文本（非 JSON）也被接受，并视为一条消息。
 
-**Chat commands** (sent as messages with `/` prefix):
+**聊天命令**（作为以 `/` 为前缀的消息发送）：
 
-| Command | Description |
+| 命令 | 描述 |
 |---------|-------------|
-| `/new` | Start a new session (clear history) |
-| `/compact` | Trigger LLM session compaction |
-| `/model <name>` | Switch the agent's model |
-| `/stop` | Cancel current LLM run |
-| `/usage` | Show token usage and cost |
-| `/think` | Toggle extended thinking mode |
-| `/models` | List available models |
-| `/providers` | List LLM providers and auth status |
+| `/new` | 开始新会话（清除历史） |
+| `/compact` | 触发 LLM 会话压缩 |
+| `/model <名称>` | 切换智能体的模型 |
+| `/stop` | 取消当前 LLM 运行 |
+| `/usage` | 显示令牌使用量和成本 |
+| `/think` | 切换扩展思考模式 |
+| `/models` | 列出可用模型 |
+| `/providers` | 列出 LLM 提供商和认证状态 |
 
-**Ping:**
+**Ping：**
 
 ```json
 {
@@ -1818,9 +1818,9 @@ Plain text (non-JSON) is also accepted and treated as a message.
 }
 ```
 
-### Server to Client
+### 服务器到客户端
 
-**Connection confirmed** (sent immediately on connect):
+**连接确认**（连接后立即发送）：
 
 ```json
 {
@@ -1829,7 +1829,7 @@ Plain text (non-JSON) is also accepted and treated as a message.
 }
 ```
 
-**Thinking indicator** (sent when agent starts processing):
+**思考指示器**（当智能体开始处理时发送）：
 
 ```json
 {
@@ -1837,16 +1837,16 @@ Plain text (non-JSON) is also accepted and treated as a message.
 }
 ```
 
-**Text delta** (streaming token, sent as the LLM generates output):
+**文本增量**（流式令牌，在 LLM 生成输出时发送）：
 
 ```json
 {
   "type": "text_delta",
-  "content": "The weather"
+  "content": "今天天气"
 }
 ```
 
-**Tool use started** (sent when the agent invokes a tool):
+**工具使用开始**（当智能体调用工具时发送）：
 
 ```json
 {
@@ -1855,12 +1855,12 @@ Plain text (non-JSON) is also accepted and treated as a message.
 }
 ```
 
-**Complete response** (sent when agent finishes, contains final aggregated response):
+**完整响应**（当智能体完成时发送，包含最终的聚合响应）：
 
 ```json
 {
   "type": "response",
-  "content": "The weather today is sunny with a high of 72F.",
+  "content": "今天天气晴朗，最高气温 72 华氏度。",
   "input_tokens": 245,
   "output_tokens": 32,
   "iterations": 2,
@@ -1868,16 +1868,16 @@ Plain text (non-JSON) is also accepted and treated as a message.
 }
 ```
 
-**Error:**
+**错误：**
 
 ```json
 {
   "type": "error",
-  "content": "Agent not found"
+  "content": "未找到智能体"
 }
 ```
 
-**Agent list update** (sent every 5 seconds with current agent states):
+**智能体列表更新**（每 5 秒发送一次，包含当前智能体状态）：
 
 ```json
 {
@@ -1894,7 +1894,7 @@ Plain text (non-JSON) is also accepted and treated as a message.
 }
 ```
 
-**Pong** (response to ping):
+**Pong**（对 ping 的响应）：
 
 ```json
 {
@@ -1902,80 +1902,80 @@ Plain text (non-JSON) is also accepted and treated as a message.
 }
 ```
 
-### Connection Lifecycle
+### 连接生命周期
 
-1. Client connects to `ws://host:port/api/agents/{id}/ws`.
-2. Server sends `{"type": "connected"}`.
-3. Client sends `{"type": "message", "content": "..."}`.
-4. Server sends `{"type": "thinking"}`, then zero or more `{"type": "text_delta"}` events, then `{"type": "response"}`.
-5. Server periodically sends `{"type": "agents_updated"}` every 5 seconds.
-6. Client sends a Close frame or disconnects to end the session.
+1. 客户端连接到 `ws://host:port/api/agents/{id}/ws`。
+2. 服务器发送 `{"type": "connected"}`。
+3. 客户端发送 `{"type": "message", "content": "..."}`。
+4. 服务器发送 `{"type": "thinking"}`，然后是零个或多个 `{"type": "text_delta"}` 事件，最后是 `{"type": "response"}`。
+5. 服务器每 5 秒定期发送 `{"type": "agents_updated"}`。
+6. 客户端发送 Close 帧或断开连接以结束会话。
 
 ---
 
-## SSE Streaming
+## SSE 流式传输
 
 ### POST /api/agents/{id}/message/stream
 
-Send a message and receive the response as a Server-Sent Events stream. This enables real-time token-by-token streaming.
+发送消息并接收响应作为服务器发送事件流。这实现了逐令牌的实时流式传输。
 
-**Request Body** (JSON):
+**请求体** (JSON)：
 
 ```json
 {
-  "message": "Explain quantum computing"
+  "message": "解释量子计算"
 }
 ```
 
-**SSE Event Stream:**
+**SSE 事件流：**
 
 ```
 event: chunk
-data: {"content":"Quantum","done":false}
+data: {"content":"量子","done":false}
 
 event: chunk
-data: {"content":" computing","done":false}
+data: {"content":" 计算是","done":false}
 
 event: chunk
-data: {"content":" is a type","done":false}
+data: {"content":"一种类型","done":false}
 
 event: tool_use
 data: {"tool":"web_search"}
 
 event: tool_result
-data: {"tool":"web_search","input":{"query":"quantum computing basics"}}
+data: {"tool":"web_search","input":{"query":"量子计算基础"}}
 
 event: done
 data: {"done":true,"usage":{"input_tokens":150,"output_tokens":340}}
 ```
 
-### SSE Event Types
+### SSE 事件类型
 
-| Event Name | Description |
+| 事件名称 | 描述 |
 |------------|-------------|
-| `chunk` | Text delta from the LLM. `"done": false` indicates more tokens are coming. |
-| `tool_use` | The agent is invoking a tool. Contains the tool name. |
-| `tool_result` | A tool invocation has completed. Contains the tool name and input. |
-| `done` | Final event. Contains `"done": true` and token usage statistics. |
+| `chunk` | 来自 LLM 的文本增量。`"done": false` 表示还有更多令牌。 |
+| `tool_use` | 智能体正在调用工具。包含工具名称。 |
+| `tool_result` | 工具调用已完成。包含工具名称和输入。 |
+| `done` | 最终事件。包含 `"done": true` 和令牌使用统计。 |
 
 ---
 
-## OpenAI-Compatible API
+## 兼容 OpenAI 的 API
 
-OpenFang exposes an OpenAI-compatible API for drop-in integration with tools that support the OpenAI API format (Cursor, Continue, Open WebUI, etc.).
+OpenFang 提供兼容 OpenAI 的 API，以便与支持 OpenAI API 格式的工具（Cursor、Continue、Open WebUI 等）无缝集成。
 
 ### POST /v1/chat/completions
 
-Send a chat completion request using the OpenAI message format.
+使用 OpenAI 消息格式发送聊天补全请求。
 
-**Request Body**:
+**请求体**：
 
 ```json
 {
   "model": "openfang:coder",
   "messages": [
-    {"role": "system", "content": "You are a helpful assistant."},
-    {"role": "user", "content": "Hello!"}
+    {"role": "system", "content": "你是一个乐于助人的助手。"},
+    {"role": "user", "content": "你好！"}
   ],
   "stream": false,
   "temperature": 0.7,
@@ -1983,16 +1983,16 @@ Send a chat completion request using the OpenAI message format.
 }
 ```
 
-**Model resolution** (the `model` field maps to an OpenFang agent):
+**模型解析**（`model` 字段映射到 OpenFang 智能体）：
 
-| Format | Example | Behavior |
+| 格式 | 示例 | 行为 |
 |--------|---------|----------|
-| `openfang:<name>` | `openfang:coder` | Find agent by name |
-| UUID | `a1b2c3d4-...` | Find agent by ID |
-| Plain string | `coder` | Try as agent name |
-| Any other | `gpt-4o` | Falls back to first registered agent |
+| `openfang:<名称>` | `openfang:coder` | 按名称查找智能体 |
+| UUID | `a1b2c3d4-...` | 按 ID 查找智能体 |
+| 纯字符串 | `coder` | 尝试作为智能体名称 |
+| 任何其他 | `gpt-4o` | 回退到第一个注册的智能体 |
 
-**Image support** --- messages can include image content parts:
+**图像支持** --- 消息可以包含图像内容部分：
 
 ```json
 {
@@ -2001,7 +2001,7 @@ Send a chat completion request using the OpenAI message format.
     {
       "role": "user",
       "content": [
-        {"type": "text", "text": "Describe this image"},
+        {"type": "text", "text": "描述这张图片"},
         {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBOR..."}}
       ]
     }
@@ -2009,7 +2009,7 @@ Send a chat completion request using the OpenAI message format.
 }
 ```
 
-**Response (non-streaming)** `200 OK`:
+**响应（非流式）** `200 OK`：
 
 ```json
 {
@@ -2022,7 +2022,7 @@ Send a chat completion request using the OpenAI message format.
       "index": 0,
       "message": {
         "role": "assistant",
-        "content": "Hello! How can I help you today?"
+        "content": "你好！今天我能帮你什么？"
       },
       "finish_reason": "stop"
     }
@@ -2035,12 +2035,12 @@ Send a chat completion request using the OpenAI message format.
 }
 ```
 
-**Streaming** --- Set `"stream": true` for SSE:
+**流式传输** --- 设置 `"stream": true` 以获取 SSE：
 
 ```
-data: {"id":"chatcmpl-...","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"Hello"},"finish_reason":null}]}
+data: {"id":"chatcmpl-...","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"你好"},"finish_reason":null}]}
 
-data: {"id":"chatcmpl-...","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"!"},"finish_reason":null}]}
+data: {"id":"chatcmpl-...","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"！"},"finish_reason":null}]}
 
 data: {"id":"chatcmpl-...","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":25,"completion_tokens":12,"total_tokens":37}}
 
@@ -2049,9 +2049,9 @@ data: [DONE]
 
 ### GET /v1/models
 
-List available models (agents) in OpenAI format.
+以 OpenAI 格式列出可用模型（智能体）。
 
-**Response** `200 OK`:
+**响应** `200 OK`：
 
 ```json
 {
@@ -2075,160 +2075,160 @@ List available models (agents) in OpenAI format.
 
 ---
 
-## Error Responses
+## 错误响应
 
-All error responses use a consistent JSON format:
+所有错误响应都使用一致的 JSON 格式：
 
 ```json
 {
-  "error": "Description of what went wrong"
+  "error": "出错的描述"
 }
 ```
 
-### HTTP Status Codes
+### HTTP 状态码
 
-| Code | Meaning |
+| 代码 | 含义 |
 |------|---------|
-| `200` | Success |
-| `201` | Created (spawn agent, create workflow, create trigger, install skill) |
-| `400` | Bad request (invalid UUID, missing required fields, malformed TOML/JSON) |
-| `401` | Unauthorized (missing or invalid `Authorization: Bearer` header) |
-| `404` | Not found (agent, workflow, trigger, template, model, skill, or KV key does not exist) |
-| `429` | Too many requests (GCRA rate limit exceeded) |
-| `500` | Internal server error (agent loop failure, database error, driver error) |
+| `200` | 成功 |
+| `201` | 已创建（生成智能体、创建工作流、创建触发器、安装技能） |
+| `400` | 错误请求（无效 UUID、缺少必填字段、格式错误的 TOML/JSON） |
+| `401` | 未授权（缺少或无效的 `Authorization: Bearer` 头） |
+| `404` | 未找到（智能体、工作流、触发器、模板、模型、技能或 KV 键不存在） |
+| `429` | 请求过多（超出 GCRA 速率限制） |
+| `500` | 内部服务器错误（智能体循环失败、数据库错误、驱动错误） |
 
-### Request IDs
+### 请求 ID
 
-Every response includes an `x-request-id` header with a UUID for tracing:
+每个响应都包含一个 `x-request-id` 头，带有用于跟踪的 UUID：
 
 ```
 x-request-id: 550e8400-e29b-41d4-a716-446655440000
 ```
 
-Use this value when reporting issues or correlating requests in logs.
+在报告问题或在日志中关联请求时使用此值。
 
-### Security Headers
+### 安全头
 
-Every response includes security headers:
+每个响应都包含安全头：
 
-| Header | Value |
+| 头 | 值 |
 |--------|-------|
-| `Content-Security-Policy` | `default-src 'self'` (with appropriate directives) |
+| `Content-Security-Policy` | `default-src 'self'`（带有适当指令） |
 | `X-Frame-Options` | `DENY` |
 | `X-Content-Type-Options` | `nosniff` |
 | `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` |
-| `X-Request-Id` | Unique UUID per request |
+| `X-Request-Id` | 每个请求唯一的 UUID |
 
-### Rate Limiting
+### 速率限制
 
-The GCRA (Generic Cell Rate Algorithm) rate limiter provides cost-aware token bucket rate limiting with per-IP tracking and automatic stale entry cleanup. Different endpoints consume different token costs (e.g., `/api/agents/{id}/message` costs more than `/api/health`). When the limit is exceeded, the server returns `429 Too Many Requests`:
+GCRA（通用信元速率算法）限流器提供成本感知的令牌桶速率限制，具有基于 IP 的跟踪和自动清理过期条目的功能。不同的端点消耗不同的令牌成本（例如，`/api/agents/{id}/message` 比 `/api/health` 成本更高）。超过限制时，服务器返回 `429 Too Many Requests`：
 
 ```
 HTTP/1.1 429 Too Many Requests
 Retry-After: 60
 
-{"error": "Rate limit exceeded"}
+{"error": "超出速率限制"}
 ```
 
-The `Retry-After` header indicates the window duration in seconds.
+`Retry-After` 头指示窗口持续时间（秒）。
 
 ---
 
-## Endpoint Summary
+## 端点摘要
 
-**76 endpoints total** across 15 groups.
+**总共 76 个端点**，分布在 15 个组中。
 
-| Method | Path | Description |
+| 方法 | 路径 | 描述 |
 |--------|------|-------------|
-| **System** | | |
-| GET | `/` | WebChat UI |
-| GET | `/api/health` | Health check (no auth, redacted) |
-| GET | `/api/health/detail` | Full health check (auth required) |
-| GET | `/api/status` | Kernel status |
-| GET | `/api/version` | Version info |
-| POST | `/api/shutdown` | Graceful shutdown |
-| GET | `/api/profiles` | List agent profiles |
-| GET | `/api/tools` | List available tools |
-| GET | `/api/config` | Configuration (secrets redacted) |
-| GET | `/api/peers` | List OFP wire peers |
-| **Agents** | | |
-| GET | `/api/agents` | List agents |
-| POST | `/api/agents` | Spawn agent |
-| GET | `/api/agents/{id}` | Get agent details |
-| PUT | `/api/agents/{id}/update` | Update agent config |
-| PUT | `/api/agents/{id}/mode` | Set agent mode (Stable/Normal) |
-| DELETE | `/api/agents/{id}` | Kill agent |
-| POST | `/api/agents/{id}/message` | Send message (blocking) |
-| POST | `/api/agents/{id}/message/stream` | Send message (SSE stream) |
-| GET | `/api/agents/{id}/session` | Get conversation history |
-| GET | `/api/agents/{id}/ws` | WebSocket chat |
-| POST | `/api/agents/{id}/session/reset` | Reset session |
-| POST | `/api/agents/{id}/session/compact` | LLM-based compaction |
-| POST | `/api/agents/{id}/stop` | Cancel current run |
-| PUT | `/api/agents/{id}/model` | Switch model |
-| **Workflows** | | |
-| GET | `/api/workflows` | List workflows |
-| POST | `/api/workflows` | Create workflow |
-| POST | `/api/workflows/{id}/run` | Run workflow |
-| GET | `/api/workflows/{id}/runs` | List workflow runs |
-| **Triggers** | | |
-| GET | `/api/triggers` | List triggers |
-| POST | `/api/triggers` | Create trigger |
-| PUT | `/api/triggers/{id}` | Update trigger |
-| DELETE | `/api/triggers/{id}` | Delete trigger |
-| **Memory** | | |
-| GET | `/api/memory/agents/{id}/kv` | List KV pairs |
-| GET | `/api/memory/agents/{id}/kv/{key}` | Get KV value |
-| PUT | `/api/memory/agents/{id}/kv/{key}` | Set KV value |
-| DELETE | `/api/memory/agents/{id}/kv/{key}` | Delete KV value |
-| **Channels** | | |
-| GET | `/api/channels` | List channels (40 adapters) |
-| **Templates** | | |
-| GET | `/api/templates` | List templates |
-| GET | `/api/templates/{name}` | Get template |
-| **Sessions** | | |
-| GET | `/api/sessions` | List sessions |
-| DELETE | `/api/sessions/{id}` | Delete session |
-| **Model Catalog** | | |
-| GET | `/api/models` | Full model catalog (51+ models) |
-| GET | `/api/models/{id}` | Model details |
-| GET | `/api/models/aliases` | List 23 model aliases |
-| GET | `/api/providers` | Provider list with auth status |
-| **Provider Config** | | |
-| POST | `/api/providers/{name}/key` | Set provider API key |
-| DELETE | `/api/providers/{name}/key` | Remove provider API key |
-| POST | `/api/providers/{name}/test` | Test provider connectivity |
-| **Skills & Marketplace** | | |
-| GET | `/api/skills` | List installed skills (60 bundled) |
-| POST | `/api/skills/install` | Install skill |
-| POST | `/api/skills/uninstall` | Uninstall skill |
-| POST | `/api/skills/create` | Create new skill |
-| GET | `/api/marketplace/search` | Search FangHub |
+| **系统** | | |
+| GET | `/` | WebChat 界面 |
+| GET | `/api/health` | 健康检查（无需认证，已编辑） |
+| GET | `/api/health/detail` | 完整健康检查（需要认证） |
+| GET | `/api/status` | 内核状态 |
+| GET | `/api/version` | 版本信息 |
+| POST | `/api/shutdown` | 优雅关闭 |
+| GET | `/api/profiles` | 列出智能体配置文件 |
+| GET | `/api/tools` | 列出可用工具 |
+| GET | `/api/config` | 配置（密钥已编辑） |
+| GET | `/api/peers` | 列出 OFP 对等节点 |
+| **智能体** | | |
+| GET | `/api/agents` | 列出智能体 |
+| POST | `/api/agents` | 生成智能体 |
+| GET | `/api/agents/{id}` | 获取智能体详情 |
+| PUT | `/api/agents/{id}/update` | 更新智能体配置 |
+| PUT | `/api/agents/{id}/mode` | 设置智能体模式（稳定/正常） |
+| DELETE | `/api/agents/{id}` | 终止智能体 |
+| POST | `/api/agents/{id}/message` | 发送消息（阻塞式） |
+| POST | `/api/agents/{id}/message/stream` | 发送消息（SSE 流） |
+| GET | `/api/agents/{id}/session` | 获取对话历史 |
+| GET | `/api/agents/{id}/ws` | WebSocket 聊天 |
+| POST | `/api/agents/{id}/session/reset` | 重置会话 |
+| POST | `/api/agents/{id}/session/compact` | 基于 LLM 的压缩 |
+| POST | `/api/agents/{id}/stop` | 取消当前运行 |
+| PUT | `/api/agents/{id}/model` | 切换模型 |
+| **工作流** | | |
+| GET | `/api/workflows` | 列出工作流 |
+| POST | `/api/workflows` | 创建工作流 |
+| POST | `/api/workflows/{id}/run` | 运行工作流 |
+| GET | `/api/workflows/{id}/runs` | 列出工作流运行 |
+| **触发器** | | |
+| GET | `/api/triggers` | 列出触发器 |
+| POST | `/api/triggers` | 创建触发器 |
+| PUT | `/api/triggers/{id}` | 更新触发器 |
+| DELETE | `/api/triggers/{id}` | 删除触发器 |
+| **记忆** | | |
+| GET | `/api/memory/agents/{id}/kv` | 列出 KV 对 |
+| GET | `/api/memory/agents/{id}/kv/{key}` | 获取 KV 值 |
+| PUT | `/api/memory/agents/{id}/kv/{key}` | 设置 KV 值 |
+| DELETE | `/api/memory/agents/{id}/kv/{key}` | 删除 KV 值 |
+| **渠道** | | |
+| GET | `/api/channels` | 列出渠道（40 个适配器） |
+| **模板** | | |
+| GET | `/api/templates` | 列出模板 |
+| GET | `/api/templates/{name}` | 获取模板 |
+| **会话** | | |
+| GET | `/api/sessions` | 列出会话 |
+| DELETE | `/api/sessions/{id}` | 删除会话 |
+| **模型目录** | | |
+| GET | `/api/models` | 完整模型目录（51+ 模型） |
+| GET | `/api/models/{id}` | 模型详情 |
+| GET | `/api/models/aliases` | 列出 23 个模型别名 |
+| GET | `/api/providers` | 提供商列表及认证状态 |
+| **提供商配置** | | |
+| POST | `/api/providers/{name}/key` | 设置提供商 API 密钥 |
+| DELETE | `/api/providers/{name}/key` | 移除提供商 API 密钥 |
+| POST | `/api/providers/{name}/test` | 测试提供商连接性 |
+| **技能与市场** | | |
+| GET | `/api/skills` | 列出已安装技能（60 个捆绑） |
+| POST | `/api/skills/install` | 安装技能 |
+| POST | `/api/skills/uninstall` | 卸载技能 |
+| POST | `/api/skills/create` | 创建新技能 |
+| GET | `/api/marketplace/search` | 搜索 FangHub |
 | **ClawHub** | | |
-| GET | `/api/clawhub/search` | Search ClawHub |
-| GET | `/api/clawhub/browse` | Browse ClawHub |
-| GET | `/api/clawhub/skill/{slug}` | Skill details |
-| POST | `/api/clawhub/install` | Install from ClawHub |
-| **MCP & A2A** | | |
-| GET | `/api/mcp/servers` | MCP server connections |
-| POST | `/mcp` | MCP HTTP transport (JSON-RPC 2.0) |
-| GET | `/.well-known/agent.json` | A2A agent card |
-| GET | `/a2a/agents` | A2A agent list |
-| POST | `/a2a/tasks/send` | Send A2A task |
-| GET | `/a2a/tasks/{id}` | Get A2A task status |
-| POST | `/a2a/tasks/{id}/cancel` | Cancel A2A task |
-| **Audit & Security** | | |
-| GET | `/api/audit/recent` | Recent audit logs |
-| GET | `/api/audit/verify` | Verify Merkle chain integrity |
-| GET | `/api/security` | Security status (16 systems) |
-| **Usage & Analytics** | | |
-| GET | `/api/usage` | Usage statistics |
-| GET | `/api/usage/summary` | Usage summary with quota |
-| GET | `/api/usage/by-model` | Usage by model breakdown |
-| **Migration** | | |
-| GET | `/api/migrate/detect` | Detect migration sources |
-| POST | `/api/migrate/scan` | Scan for importable data |
-| POST | `/api/migrate` | Run migration |
-| **OpenAI Compatible** | | |
-| POST | `/v1/chat/completions` | OpenAI-compatible chat |
-| GET | `/v1/models` | OpenAI-compatible model list |
+| GET | `/api/clawhub/search` | 搜索 ClawHub |
+| GET | `/api/clawhub/browse` | 浏览 ClawHub |
+| GET | `/api/clawhub/skill/{slug}` | 技能详情 |
+| POST | `/api/clawhub/install` | 从 ClawHub 安装 |
+| **MCP 与 A2A** | | |
+| GET | `/api/mcp/servers` | MCP 服务器连接 |
+| POST | `/mcp` | MCP HTTP 传输（JSON-RPC 2.0） |
+| GET | `/.well-known/agent.json` | A2A 智能体卡 |
+| GET | `/a2a/agents` | A2A 智能体列表 |
+| POST | `/a2a/tasks/send` | 发送 A2A 任务 |
+| GET | `/a2a/tasks/{id}` | 获取 A2A 任务状态 |
+| POST | `/a2a/tasks/{id}/cancel` | 取消 A2A 任务 |
+| **审计与安全** | | |
+| GET | `/api/audit/recent` | 最近的审计日志 |
+| GET | `/api/audit/verify` | 验证 Merkle 链完整性 |
+| GET | `/api/security` | 安全状态（16 种系统） |
+| **使用量与分析** | | |
+| GET | `/api/usage` | 使用量统计 |
+| GET | `/api/usage/summary` | 包含配额的使用量摘要 |
+| GET | `/api/usage/by-model` | 按模型细分使用量 |
+| **迁移** | | |
+| GET | `/api/migrate/detect` | 检测迁移源 |
+| POST | `/api/migrate/scan` | 扫描可导入数据 |
+| POST | `/api/migrate` | 运行迁移 |
+| **兼容 OpenAI** | | |
+| POST | `/v1/chat/completions` | 兼容 OpenAI 的聊天 |
+| GET | `/v1/models` | 兼容 OpenAI 的模型列表 |
